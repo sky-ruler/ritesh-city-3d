@@ -1,0 +1,13 @@
+# Rust build artifacts
+/target/
+
+# Local / cloud environment state
+.firebaserc
+.env
+.env.*
+*.log
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+node_modules/

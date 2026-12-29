@@ -1,0 +1,12 @@
+{
+  "name": "ritesh-kumar-wasm-portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency static HTTP server for the Rust + WebGL2 + WebAssembly 3D portfolio",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

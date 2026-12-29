@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Ritesh Kumar | RITESH.CITY 3D Portfolio</title>
+    <meta
+      name="description"
+      content="RITESH.CITY is an interactive open-world 3D driving portfolio built from scratch in Rust, WebGL2, and WebAssembly by Software Engineer Ritesh Kumar."
+    />
+    <meta name="theme-color" content="#080e16" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="canonical" href="https://ritesh-kumar-3d.cloud.run/" />
+    <meta property="og:title" content="Ritesh Kumar | RITESH.CITY 3D Portfolio" />
+    <meta
+      property="og:description"
+      content="Drive through a coastal dusk 3D city written in pure Rust + WebGL2 + WebAssembly to explore Ritesh Kumar's projects, ML pipelines, and open-source work."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080e16'/%3E%3Cpath d='M12 46V18h12c5 0 8 3 8 8 0 4-2 6-5 7l6 13h-7l-5-11h-3v11h-6zm6-17h5c2 0 3-1 3-3s-1-3-3-3h-5v6z' fill='%2322d3ee'/%3E%3Cpath d='M38 18h6v12l9-12h7L49 32l12 14h-7l-10-12v12h-6V18z' fill='%23d97736'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css?v=11" />
+  </head>
+  <body>
+    <!-- Full-viewport pure Rust + WebGL2 + WebAssembly canvas -->
+    <canvas id="gl-canvas" aria-label="Interactive 3D coastal city driving portfolio"></canvas>
+
+    <!-- Subtle loading veil -->
+    <div id="boot-screen" class="boot-screen" aria-live="polite">
+      <div class="boot-mark">
+        <span class="boot-r">R</span><span class="boot-k">K</span>
+      </div>
+      <div class="boot-bar"><span id="boot-fill"></span></div>
+      <p id="boot-label" class="boot-label">Compiling coastal district shaders</p>
+    </div>
+
+    <!-- WebGL fallback notice -->
+    <div id="webgl-error" class="webgl-error" hidden>
+      <h2 id="webgl-error-title">WebGL2 required</h2>
+      <p id="webgl-error-desc">This 3D driving portfolio runs on WebGL2 and WebAssembly. Use the quick directory below or open in a modern browser.</p>
+      <button type="button" id="fallback-browse" class="btn btn-primary">Browse Projects</button>
+    </div>
+
+    <!-- Top minimalist game HUD bar -->
+    <header class="hud-top">
+      <div class="hud-left">
+        <button type="button" id="btn-home" class="brand-chip" aria-label="RITESH.CITY home">
+          <span class="monogram">RK</span>
+          <span class="brand-name">RITESH.CITY</span>
+        </button>
+        <div class="stat-pill" title="Boost crystals collected">
+          <span class="stat-diamond" aria-hidden="true"></span>
+          <span id="hud-tokens" class="mono">0/10</span>
+        </div>
+        <div class="stat-pill stat-cones" title="Traffic cones knocked">
+          <span class="stat-cone" aria-hidden="true"></span>
+          <span id="hud-cones" class="mono">0</span>
+        </div>
+      </div>
+
+      <nav class="hud-nav" aria-label="Portfolio navigation">
+        <div class="nav-primary">
+          <button type="button" class="nav-pill active" data-action="drive">Drive</button>
+          <button type="button" class="nav-pill" data-action="work">Work</button>
+          <button type="button" class="nav-pill" data-action="about">About</button>
+          <button type="button" class="nav-pill" data-action="contact">Contact</button>
+        </div>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <div class="nav-utils">
+          <button type="button" class="nav-pill nav-util" data-action="cam" title="Cycle camera (C)" aria-label="Cycle camera">
+            <svg class="hud-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h2.1l1-1.5h4.8l1 1.5h2.1A1.5 1.5 0 0 1 17 7.5v7A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5v-7Z" stroke="currentColor" stroke-width="1.6"/>
+              <circle cx="10" cy="11" r="2.6" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span class="util-text">Cam</span> <kbd>C</kbd>
+          </button>
+          <button type="button" class="nav-pill nav-util" id="btn-audio" data-action="audio" title="Toggle audio (M)" aria-label="Toggle audio" aria-pressed="false">
+            <svg class="hud-ico ico-muted" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 8h3l4-3.2v10.4L6.5 12h-3V8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="m13.5 8 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <svg class="hud-ico ico-sound" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 8h3l4-3.2v10.4L6.5 12h-3V8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M13.5 7.4a3.8 3.8 0 0 1 0 5.2m2.2-7.4a6.8 6.8 0 0 1 0 9.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="util-text" id="audio-label">Muted</span>
+          </button>
+          <button type="button" class="nav-pill nav-util" id="btn-fullscreen" data-action="fullscreen" title="Toggle fullscreen (F)" aria-label="Toggle fullscreen" aria-pressed="false">
+            <svg class="hud-ico ico-fs-enter" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 7.5v-4h4m9 4v-4h-4m-9 9v4h4m9-4v4h-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <svg class="hud-ico ico-fs-exit" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M7.5 3.5v4h-4m9-4v4h4m-9 9v-4h-4m9 4v-4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="util-text" id="fs-label">Full</span> <kbd>F</kbd>
+          </button>
+          <button type="button" class="nav-pill nav-util" data-action="reset" title="Reset car (R)" aria-label="Reset car">
+            <svg class="hud-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4.5 9.5a5.5 5.5 0 1 1 1.3 4M4.5 9.5V5.8m0 3.7h3.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="util-text">Reset</span>
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- 3D world-projected district pin layer -->
+    <div id="pin-layer" class="pin-layer" aria-hidden="true"></div>
+
+    <!-- Title screen floating over live animated dusk city -->
+    <section id="title-overlay" class="title-overlay" aria-label="Welcome to RITESH.CITY">
+      <div class="title-card">
+        <p class="eyebrow">Bhubaneswar · Rust + WebGL2 + WebAssembly</p>
+        <h1 class="hero-title">RITESH<span class="dot">.</span>CITY</h1>
+        <p class="hero-lead">
+          Ritesh Kumar, Software Engineer. Drive the coastal dusk island to visit shipped platforms,
+          ML pipelines, and open-source districts, or browse straight from the menu.
+        </p>
+        <div class="title-actions">
+          <button type="button" id="btn-drive" class="btn btn-primary">
+            Drive
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" id="btn-browse" class="btn btn-ghost">Quick Browse</button>
+          <button type="button" id="btn-title-fs" class="btn btn-ghost btn-icon-fs" aria-label="Enter fullscreen">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 7.5v-4h4m9 4v-4h-4m-9 9v4h4m9-4v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="title-fs-label">Fullscreen</span>
+          </button>
+        </div>
+        <div class="key-row" aria-label="Driving controls">
+          <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Drive</span>
+          <span><kbd>Space</kbd> Drift</span>
+          <span><kbd>Shift</kbd> Boost</span>
+          <span><kbd>E</kbd> Enter</span>
+          <span><kbd>F</kbd> Fullscreen</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Floating active district drive-in prompt -->
+    <div id="pad-prompt" class="pad-prompt" hidden>
+      <span id="pad-dot" class="pad-dot"></span>
+      <div class="pad-copy">
+        <span id="pad-kicker" class="pad-kicker">District</span>
+        <strong id="pad-title">Open</strong>
+      </div>
+      <button type="button" id="btn-enter-pad" class="pad-cta">
+        <kbd>E</kbd> Enter
+      </button>
+    </div>
+
+    <!-- Bottom-left GTA-style circular radar minimap -->
+    <aside id="minimap-wrap" class="minimap-wrap" aria-label="District minimap">
+      <div class="minimap-frame">
+        <canvas id="minimap" width="320" height="320"></canvas>
+        <span id="compass-n" class="compass-n">N</span>
+      </div>
+      <div class="minimap-meta">
+        <span id="zone-label" class="zone-label">Central Plaza</span>
+        <span id="heading-label" class="mono">000°</span>
+      </div>
+    </aside>
+
+    <!-- Bottom-right digital speedometer & gear cluster -->
+    <aside id="speedo-wrap" class="speedo-wrap" aria-label="Vehicle telemetry">
+      <div class="speedo-flags">
+        <span id="flag-drift" class="flag">DRIFT</span>
+        <span id="flag-boost" class="flag flag-boost">BOOST</span>
+      </div>
+      <div class="speedo-main">
+        <span id="gear-val" class="gear-val mono">P</span>
+        <div class="speedo-num-group">
+          <span id="speed-val" class="speed-val mono">0</span>
+          <span class="speed-unit mono">KM/H</span>
+        </div>
+      </div>
+      <div class="boost-track" aria-label="Boost reserve">
+        <span id="boost-fill" class="boost-fill"></span>
+      </div>
+      <div class="speedo-hint mono">
+        <span id="tel-tris">--</span> tris · <span id="tel-draws">--</span> draws · <span id="tel-dpr">1.0×</span>
+      </div>
+    </aside>
+
+    <!-- Multi-touch driving controls (auto-shown on mobile / coarse-pointer devices) -->
+    <div id="touch-controls" class="touch-controls" aria-label="Touch driving controls">
+      <div id="touch-steer" class="touch-group touch-steer">
+        <button type="button" class="touch-btn touch-arrow" data-touch="left" aria-label="Steer left">◀</button>
+        <button type="button" class="touch-btn touch-arrow" data-touch="right" aria-label="Steer right">▶</button>
+      </div>
+      <div id="touch-pedals" class="touch-group touch-pedals">
+        <div class="touch-col">
+          <button type="button" class="touch-btn touch-sm touch-drift" data-touch="drift" aria-label="Drift">DRIFT</button>
+          <button type="button" class="touch-btn touch-sm touch-boost" data-touch="boost" aria-label="Boost">BOOST</button>
+        </div>
+        <button type="button" class="touch-btn touch-rev" data-touch="brake" aria-label="Brake or reverse">REV</button>
+        <button type="button" class="touch-btn touch-gas" data-touch="gas" aria-label="Accelerate">GAS</button>
+      </div>
+    </div>
+
+    <!-- In-world slide-out portfolio drawer -->
+    <dialog id="drawer" class="drawer" aria-label="Portfolio details">
+      <div class="drawer-head">
+        <div class="drawer-tabs" role="tablist" aria-label="Drawer sections">
+          <button type="button" class="drawer-tab" data-drawer="work">Work</button>
+          <button type="button" class="drawer-tab" data-drawer="about">About</button>
+          <button type="button" class="drawer-tab" data-drawer="contact">Contact</button>
+        </div>
+        <button type="button" id="drawer-close" class="drawer-close" aria-label="Return to driving">
+          <span class="close-kbd">Esc · </span>Close
+        </button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/main.js?v=11"></script>
+  </body>
+</html>
