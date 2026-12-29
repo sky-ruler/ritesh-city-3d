@@ -99,6 +99,9 @@ NEIGHBORHOODS = [
     ("Tatanagar Jn", 22.7684, 86.2009),
     ("JRD Sports Complex", 22.8230, 86.1714),
     ("XLRI", 22.8139, 86.1910),
+    ("RVS Academy", 22.84379, 86.23213),
+    ("DAV Bistupur", 22.79721, 86.17662),
+    ("DAV Patel Nagar", 22.80722, 86.21726),
 ]
 
 

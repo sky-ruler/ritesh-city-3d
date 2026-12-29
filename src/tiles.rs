@@ -123,7 +123,8 @@ pub fn build_chunk_v2(
                     let rx = mx - nx * (hw + 3.6) * side;
                     let rz = mz - nz * (hw + 3.6) * side;
                     let near_safe = safe_zones.iter().any(|&(sx, sz)| (rx - sx).hypot(rz - sz) < 38.0)
-                        || (rx - 0.0).hypot(rz - 24.0) < 42.0;
+                        || (rx - 0.0).hypot(rz - 24.0) < 42.0
+                        || crate::landmarks::is_inside_campus(rx, rz, 6.0);
                     if !near_safe {
                         m.add_tree(rx, height_fn(rx, rz), rz, 0.95 + (trees_placed % 3) as f32 * 0.22);
                         trees_placed += 1;
@@ -156,12 +157,27 @@ pub fn build_chunk_v2(
             pts.push((x, z));
         }
         let wy = if !pts.is_empty() {
-            (wy_sum / pts.len() as f32 - 0.18).max(-2.6)
+            wy_sum / pts.len() as f32 - 0.25
         } else {
-            -1.2
+            -1.8
         };
         if kind == 0 {
-            m.add_water_ribbon(&pts, hw.max(4.5), wy, water_col);
+            let mut seg: Vec<(f32, f32)> = Vec::with_capacity(pts.len());
+            for &pt in &pts {
+                let clamped = (pt.0 - ox).abs() >= 632.0 || (pt.1 - oz).abs() >= 632.0;
+                let on_campus = crate::landmarks::is_inside_campus(pt.0, pt.1, 16.0);
+                if clamped || on_campus {
+                    if seg.len() >= 2 {
+                        m.add_water_ribbon(&seg, hw.max(4.5), -0.04, water_col, &height_fn);
+                    }
+                    seg.clear();
+                } else {
+                    seg.push(pt);
+                }
+            }
+            if seg.len() >= 2 {
+                m.add_water_ribbon(&seg, hw.max(4.5), -0.04, water_col, &height_fn);
+            }
         } else {
             m.add_flat_poly(&pts, wy, water_col, -1.0);
         }
@@ -264,8 +280,9 @@ pub fn build_chunk_v2(
         }
         let cx = (min_x + max_x) * 0.5;
         let cz = (min_z + max_z) * 0.5;
-        let near_anchor = safe_zones.iter().any(|&(ax, az)| (cx - ax).hypot(cz - az) < 22.0);
-        // Omit building right inside spawn/teleport anchors so players never clip or spawn trapped
+        let near_anchor = safe_zones.iter().any(|&(ax, az)| (cx - ax).hypot(cz - az) < 22.0)
+            || crate::landmarks::is_inside_campus(cx, cz, 1.5);
+        // Omit building right inside spawn/teleport anchors or handcrafted school campuses
         if near_anchor {
             continue;
         }

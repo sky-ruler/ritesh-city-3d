@@ -175,11 +175,12 @@ pub fn build_skyline_mesh(raw: &[u8]) -> Result<MeshBuilder, String> {
         let style = raw[p + 11];
         p += 12;
 
-        // Avoid overlapping full-detail Sakchi/Jubilee/Dimna/Tata Steel chunks
+        // Avoid overlapping full-detail Sakchi/Jubilee/Dimna/Tata Steel & handcrafted campuses
         if cx.hypot(cz) < 1100.0
             || (cx + 1221.2).hypot(cz + 545.5) < 420.0
             || (cx - 4785.0).hypot(cz + 6060.0) < 350.0
             || (cx + 195.0).hypot(cz - 1898.0) < 450.0
+            || crate::landmarks::is_inside_campus(cx, cz, 24.0)
         {
             continue;
         }

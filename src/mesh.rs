@@ -49,6 +49,7 @@ impl MeshBuilder {
     }
 
     /// Push a flat upward-facing quad (`+Y` normal) regardless of winding.
+    #[allow(dead_code)]
     pub fn push_flat_quad(&mut self, p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), y: f32, col: [f32; 3], emit: f32) {
         let n = Vec3::new(0.0, 1.0, 0.0);
         let i0 = self.push_vert(Vec3::new(p0.0, y, p0.1), n, col, emit);
@@ -263,7 +264,14 @@ impl MeshBuilder {
     }
 
     /// Flat water ribbon for rivers/streams (emits -1.0 for shimmering water shader).
-    pub fn add_water_ribbon(&mut self, pts: &[(f32, f32)], half_w: f32, y: f32, col: [f32; 3]) {
+    pub fn add_water_ribbon<F: Fn(f32, f32) -> f32>(
+        &mut self,
+        pts: &[(f32, f32)],
+        half_w: f32,
+        y_off: f32,
+        col: [f32; 3],
+        height_fn: &F,
+    ) {
         if pts.len() < 2 {
             return;
         }
@@ -278,12 +286,15 @@ impl MeshBuilder {
             }
             let nx = -dz / len;
             let nz = dx / len;
-            self.push_flat_quad(
-                (ax + nx * half_w, az + nz * half_w),
-                (ax - nx * half_w, az - nz * half_w),
-                (bx - nx * half_w, bz - nz * half_w),
-                (bx + nx * half_w, bz + nz * half_w),
-                y,
+            let p0 = (ax + nx * half_w, az + nz * half_w);
+            let p1 = (ax - nx * half_w, az - nz * half_w);
+            let p2 = (bx - nx * half_w, bz - nz * half_w);
+            let p3 = (bx + nx * half_w, bz + nz * half_w);
+            self.push_flat_quad_y(
+                (p0.0, height_fn(p0.0, p0.1) + y_off, p0.1),
+                (p1.0, height_fn(p1.0, p1.1) + y_off, p1.1),
+                (p2.0, height_fn(p2.0, p2.1) + y_off, p2.1),
+                (p3.0, height_fn(p3.0, p3.1) + y_off, p3.1),
                 col,
                 -1.0,
             );
