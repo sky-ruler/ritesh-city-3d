@@ -21,3 +21,4 @@ build.sh
 export.osm
 tools/
 README.md
+data_raw/

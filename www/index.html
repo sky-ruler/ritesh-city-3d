@@ -34,7 +34,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=14" />
+    <link rel="stylesheet" href="/styles.css?v=15" />
   </head>
   <body>
     <!-- Full-viewport pure Rust + WebGL2 + WebAssembly canvas -->
@@ -88,7 +88,7 @@
               <circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.6"/>
               <path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-8.8 8.8-1.4 1.4m0-11.6 1.4 1.4m8.8 8.8 1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
-            <span class="util-text" id="mood-label">Dusk</span> <kbd>T</kbd>
+            <span class="util-text" id="mood-label">Day</span> <kbd>T</kbd>
           </button>
           <button type="button" class="nav-pill nav-util" data-action="cam" title="Cycle camera (C)" aria-label="Cycle camera">
             <svg class="hud-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -133,11 +133,12 @@
     <!-- Title screen floating over live animated real Jamshedpur -->
     <section id="title-overlay" class="title-overlay" aria-label="Welcome to RITESH.CITY">
       <div class="title-card">
-        <p class="eyebrow">Real Jamshedpur · 11,093 OSM Roads · Rust + WebGL2</p>
+        <p class="eyebrow">Real Jamshedpur · 191,280 Buildings · Dalma Hills · Rust + WebGL2</p>
         <h1 class="hero-title">RITESH<span class="dot">.</span>CITY</h1>
         <p class="hero-lead">
-          Drive through real Sakchi, Bistupur, Mango, Dimna Lake, Telco, Adityapur, Jubilee Park,
-          and Marine Drive — streamed from OpenStreetMap in pure Rust + WebGL2 + WebAssembly.
+          Drive through real Sakchi, Bistupur, Mango, Dimna Dam &amp; Lake, Tata Steel Works, Telco,
+          Adityapur, Jubilee Park, Tatanagar Jn, schools, hospitals, and Dalma Hills — streamed in pure
+          Rust + WebGL2 + WebAssembly.
         </p>
         <div class="title-actions">
           <button type="button" id="btn-drive" class="btn btn-primary">
@@ -240,9 +241,11 @@
         <div class="map-sidebar">
           <div class="map-section-title">Portfolio Districts</div>
           <div id="map-districts" class="map-chip-list"></div>
-          <div class="map-section-title" style="margin-top:14px">Jamshedpur Areas</div>
+          <div class="map-section-title" style="margin-top:14px">Jamshedpur Landmarks &amp; Areas</div>
           <div id="map-areas" class="map-chip-list"></div>
-          <p class="map-credit">© OpenStreetMap contributors (ODbL) · Click map to drop GPS beacon</p>
+          <div class="map-section-title" style="margin-top:14px">Schools, Hospitals &amp; Places</div>
+          <div id="map-pois" class="map-chip-list"></div>
+          <p class="map-credit">© OpenStreetMap contributors (ODbL) · © Overture Maps Foundation · Terrain: AWS Open Data · Press <b>Q</b> for quality</p>
         </div>
       </div>
     </dialog>
@@ -264,6 +267,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="/main.js?v=14"></script>
+    <script type="module" src="/main.js?v=15"></script>
   </body>
 </html>

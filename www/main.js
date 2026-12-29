@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=14';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=15';
 import {
   SITE,
   PROJECTS,
@@ -82,7 +82,9 @@ const DISTRICT_META = [
   },
 ];
 
-const MOOD_NAMES = ['Dusk', 'Sunset', 'Night'];
+const MOOD_NAMES = ['Day', 'Dusk', 'Sunset', 'Night'];
+const QUALITY_NAMES = ['Balanced', 'High', 'Ultra'];
+const TILE_SIZE = 512;
 
 // Escape helper so dynamic strings stay safe in HTML templates
 const esc = (s) =>
@@ -119,6 +121,7 @@ const fullMap = document.getElementById('full-map');
 const fmCtx = fullMap ? fullMap.getContext('2d') : null;
 const mapDistrictsEl = document.getElementById('map-districts');
 const mapAreasEl = document.getElementById('map-areas');
+const mapPoisEl = document.getElementById('map-pois');
 const zoneLabel = document.getElementById('zone-label');
 const headingLabel = document.getElementById('heading-label');
 const speedVal = document.getElementById('speed-val');
@@ -137,6 +140,10 @@ const drawerClose = document.getElementById('drawer-close');
 const toastEl = document.getElementById('toast');
 
 let radarData = null;
+const validTiles = new Set();
+const chunkCache = new Map(); // "tx,tz" -> Uint8Array (LRU capped at 120)
+const inflightChunks = new Set();
+let currentQuality = 1;
 let lastCarX = 0;
 let lastCarZ = 24;
 let lastCarYaw = 0;
@@ -412,7 +419,10 @@ function driveToDistrict(id) {
   enterDriveMode();
   if (engine) engine.teleport_to_district(id);
   const d = DISTRICT_META[id];
-  if (d) showToast(`Arriving at ${d.area} · ${d.title}`);
+  if (d) {
+    pumpChunkStream(d.px, d.pz, 9);
+    showToast(`Arriving at ${d.area} · ${d.title}`);
+  }
 }
 
 function openDrawer(view, slug = null, pushUrl = true) {
@@ -883,6 +893,12 @@ window.addEventListener('keydown', (e) => {
       openDistrict(activeDistrictId);
     } else if (e.code === 'KeyT') {
       cycleSkyMood();
+    } else if (e.code === 'KeyQ') {
+      if (engine) {
+        currentQuality = engine.cycle_quality();
+        showToast(`Quality: ${QUALITY_NAMES[currentQuality] || 'High'}`);
+        pumpChunkStream(lastCarX, lastCarZ, 8);
+      }
     } else if (e.code === 'KeyL') {
       if (engine) {
         const on = engine.toggle_headlights();
@@ -1152,7 +1168,35 @@ function buildFullMapBase(cw, ch) {
   }
   ctx.stroke();
 
-  // Jamshedpur neighborhood labels
+  // Real dam walls (Dimna Dam & weirs)
+  ctx.fillStyle = '#d4cbb8';
+  for (const dm of radarData.dams || []) {
+    if (dm.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx(dm[0][0]), sy(dm[0][1]));
+    for (let i = 1; i < dm.length; i++) ctx.lineTo(sx(dm[i][0]), sy(dm[i][1]));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Real Overture Jamshedpur POIs (schools, colleges, hospitals, malls, stadiums, stations)
+  const poiColor = {
+    school: '#fbbf24',
+    college: '#f59e0b',
+    hospital: '#ef4444',
+    mall: '#a855f7',
+    stadium: '#10b981',
+    station: '#38bdf8',
+    market: '#fb923c',
+  };
+  for (const p of radarData.pois || []) {
+    ctx.fillStyle = poiColor[p.cat] || '#94a3b8';
+    ctx.beginPath();
+    ctx.arc(sx(p.x), sy(p.z), 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Jamshedpur neighborhood & landmark labels
   ctx.font = '600 11px "Space Grotesk", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1197,10 +1241,111 @@ function populateMapSidebar() {
         if (!a) return;
         if (mapModal && mapModal.open) mapModal.close();
         enterDriveMode();
-        if (engine) engine.teleport_to_xz(a.x, a.z + 18, 0);
+        const heroOffsets = {
+          'Tata Steel Works': [-120, -165, 2.95],
+          'Dimna Dam': [-28, 130, -0.28],
+          'Mango Bridge': [22, -135, 3.0],
+          'Adityapur Toll Bridge': [-10, 135, -0.15],
+          'Jubilee Park': [16, 36, 0.42],
+          'Tatanagar Jn': [0, -82, Math.PI],
+          'JRD Sports Complex': [0, 118, 0],
+        };
+        const off = heroOffsets[a.name] || [0, 22, 0];
+        const tx = a.x + off[0];
+        const tz = a.z + off[1];
+        if (engine) engine.teleport_to_xz(tx, tz, off[2]);
+        pumpChunkStream(tx, tz, 9);
         showToast(`Fast-traveled to ${a.name}`);
       });
     });
+  }
+  if (mapPoisEl && radarData) {
+    const catCol = {
+      school: '#fbbf24',
+      college: '#f59e0b',
+      hospital: '#ef4444',
+      mall: '#a855f7',
+      stadium: '#10b981',
+      station: '#38bdf8',
+      market: '#fb923c',
+    };
+    mapPoisEl.innerHTML = (radarData.pois || [])
+      .map(
+        (p, i) =>
+          `<button type="button" class="map-chip" data-map-poi="${i}" style="--chip-accent:${catCol[p.cat] || '#94a3b8'}">
+            <span class="map-chip-dot"></span>
+            <span>${esc(p.name)}</span>
+          </button>`
+      )
+      .join('');
+    mapPoisEl.querySelectorAll('[data-map-poi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = radarData.pois[Number(btn.dataset.mapPoi)];
+        if (!p) return;
+        if (mapModal && mapModal.open) mapModal.close();
+        enterDriveMode();
+        if (engine) engine.teleport_to_xz(p.x, p.z + 24, 0);
+        pumpChunkStream(p.x, p.z + 24, 9);
+        showToast(`Fast-traveled to ${p.name}`);
+      });
+    });
+  }
+}
+
+async function fetchAndIngestChunk(tx, tz) {
+  const key = `${tx},${tz}`;
+  if (!engine || !validTiles.has(key) || engine.has_chunk(tx, tz)) return;
+  if (chunkCache.has(key)) {
+    const cached = chunkCache.get(key);
+    chunkCache.delete(key);
+    chunkCache.set(key, cached);
+    engine.ingest_chunk(tx, tz, cached);
+    return;
+  }
+  if (inflightChunks.has(key)) return;
+  inflightChunks.add(key);
+  try {
+    const res = await fetch(`/chunks/t_${tx}_${tz}.bin?v=15`);
+    if (res.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      chunkCache.set(key, bytes);
+      if (chunkCache.size > 120) {
+        const oldest = chunkCache.keys().next().value;
+        chunkCache.delete(oldest);
+      }
+      if (engine && !engine.has_chunk(tx, tz)) {
+        engine.ingest_chunk(tx, tz, bytes);
+      }
+    }
+  } catch {
+    // ignore transient offline fetch glitch; retries next pass
+  } finally {
+    inflightChunks.delete(key);
+  }
+}
+
+function pumpChunkStream(wx, wz, maxStarts = 4) {
+  if (!engine || validTiles.size === 0) return;
+  const ctx = Math.floor(wx / TILE_SIZE);
+  const ctz = Math.floor(wz / TILE_SIZE);
+  const radius = currentQuality === 2 ? 3 : currentQuality === 1 ? 2 : 1;
+  engine.evict_distant_chunks(radius + 1);
+
+  const wanted = [];
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -radius; dz <= radius; dz++) {
+      const tx = ctx + dx;
+      const tz = ctz + dz;
+      const key = `${tx},${tz}`;
+      if (validTiles.has(key) && !engine.has_chunk(tx, tz) && !inflightChunks.has(key)) {
+        wanted.push([dx * dx + dz * dz, tx, tz]);
+      }
+    }
+  }
+  wanted.sort((a, b) => a[0] - b[0]);
+  const limit = Math.min(maxStarts, Math.max(0, 6 - inflightChunks.size));
+  for (let i = 0; i < wanted.length && i < limit; i++) {
+    fetchAndIngestChunk(wanted[i][1], wanted[i][2]);
   }
 }
 
@@ -1581,32 +1726,54 @@ function applyDeepLink() {
 
 async function boot() {
   try {
-    bootFill.style.width = '24%';
-    bootLabel.textContent = 'Loading WebAssembly & Jamshedpur street data';
-    const [, binRes, radarRes] = await Promise.all([
-      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=14' }),
-      fetch('/jamshedpur.bin?v=13'),
-      fetch('/radar.json?v=13'),
+    bootFill.style.width = '20%';
+    bootLabel.textContent = 'Loading WebAssembly, Dalma Hills terrain & skyline';
+    const [, terrRes, skyRes, radarRes] = await Promise.all([
+      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=15' }),
+      fetch('/terrain.bin?v=15'),
+      fetch('/skyline.bin?v=15'),
+      fetch('/radar.json?v=15'),
     ]);
-    if (!binRes.ok) throw new Error(`jamshedpur.bin HTTP ${binRes.status}`);
+    if (!terrRes.ok) throw new Error(`terrain.bin HTTP ${terrRes.status}`);
+    if (!skyRes.ok) throw new Error(`skyline.bin HTTP ${skyRes.status}`);
     if (!radarRes.ok) throw new Error(`radar.json HTTP ${radarRes.status}`);
 
-    bootFill.style.width = '64%';
-    bootLabel.textContent = 'Parsing 641 OpenStreetMap tiles';
-    const [binBuf, parsedRadar] = await Promise.all([
-      binRes.arrayBuffer(),
+    bootFill.style.width = '52%';
+    bootLabel.textContent = 'Building 20km Jamshedpur terrain & POI index';
+    const [terrBuf, skyBuf, parsedRadar] = await Promise.all([
+      terrRes.arrayBuffer(),
+      skyRes.arrayBuffer(),
       radarRes.json(),
     ]);
     radarData = parsedRadar;
+    validTiles.clear();
+    for (const pair of radarData.tiles || []) {
+      validTiles.add(`${pair[0]},${pair[1]}`);
+    }
     initRadarStructures(radarData);
 
-    bootFill.style.width = '84%';
-    bootLabel.textContent = 'Building Sakchi & Jamshedpur WebGL2 scene';
+    bootFill.style.width = '72%';
+    bootLabel.textContent = 'Uploading Dalma Hills, Tata Steel & skyline';
     engine = new GameEngine('gl-canvas');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     engine.set_reduced_motion(reduced);
-    const tileCount = engine.load_city_data(new Uint8Array(binBuf));
-    console.info(`RITESH.CITY loaded ${tileCount} Jamshedpur tiles`);
+    currentQuality = isCoarsePointer ? 0 : 1;
+    engine.set_quality(currentQuality);
+    engine.load_terrain_data(new Uint8Array(terrBuf));
+    engine.load_skyline_data(new Uint8Array(skyBuf));
+
+    bootFill.style.width = '88%';
+    bootLabel.textContent = 'Streaming Sakchi & Bistupur buildings';
+    // Pre-warm immediate 3x3 Sakchi tiles so title screen opens straight onto dense Jamshedpur!
+    const warm = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        warm.push(fetchAndIngestChunk(dx, dz));
+      }
+    }
+    await Promise.all(warm);
+    pumpChunkStream(0, 24, 6);
+    console.info(`RITESH.CITY v2 ready (${validTiles.size} JPK2 chunks, ${engine.loaded_tile_count()} loaded in Sakchi)`);
 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
@@ -1772,7 +1939,7 @@ async function boot() {
       }
       if (moodIdx !== prevMood) {
         prevMood = moodIdx;
-        if (moodLabel) moodLabel.textContent = MOOD_NAMES[moodIdx] || 'Dusk';
+        if (moodLabel) moodLabel.textContent = MOOD_NAMES[moodIdx] || 'Day';
       }
       boostFill.style.transform = `scaleX(${Math.max(0, Math.min(1, boostCharge)).toFixed(3)})`;
 
@@ -1788,6 +1955,9 @@ async function boot() {
       if (frameCount % 8 === 0) {
         telDraws.textContent = String(engine.draw_call_count());
         telTris.textContent = engine.triangle_count().toLocaleString();
+      }
+      if (frameCount % 12 === 0) {
+        pumpChunkStream(carX, carZ, 4);
       }
 
       // Active drive-in pad prompt

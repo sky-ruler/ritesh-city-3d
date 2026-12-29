@@ -418,7 +418,7 @@ impl WorldState {
     }
 
     pub fn cycle_mood(&mut self) {
-        self.mood = (self.mood + 1) % 3;
+        self.mood = (self.mood + 1) % 4;
     }
 
     pub fn reset_car(&mut self) {
@@ -442,7 +442,7 @@ impl WorldState {
         if self.camera_mode == 0 {
             self.camera_mode = 1;
         }
-        self.car_pos = Vec3::new(x.clamp(WORLD_MIN_X, WORLD_MAX_X), 0.2, z.clamp(WORLD_MIN_Z, WORLD_MAX_Z));
+        self.car_pos = Vec3::new(x.clamp(WORLD_MIN_X, WORLD_MAX_X), self.car_pos.y, z.clamp(WORLD_MIN_Z, WORLD_MAX_Z));
         self.car_vel = Vec3::new(0.0, 0.0, 0.0);
         self.car_yaw = yaw;
         self.chassis_pitch = 0.0;
@@ -453,12 +453,14 @@ impl WorldState {
         self.cam_target = self.car_pos.add(fwd.scale(4.0)).add(Vec3::new(0.0, 1.1, 0.0));
     }
 
-    pub fn step(&mut self, raw_dt: f32, local_buildings: &[Aabb]) {
+    pub fn step(&mut self, raw_dt: f32, local_buildings: &[Aabb], ground_y: f32) {
         let dt = raw_dt.clamp(0.001, 0.05);
         self.time += dt;
         if self.time > 3600.0 {
             self.time -= 3600.0;
         }
+        // Smoothly seat car chassis onto real Jamshedpur terrain elevation
+        self.car_pos.y = damp(self.car_pos.y, ground_y + 0.22, 18.0, dt);
 
         let (sy, cy) = self.car_yaw.sin_cos();
         let fwd = Vec3::new(-sy, 0.0, -cy);

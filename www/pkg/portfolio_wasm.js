@@ -9,6 +9,9 @@ export class GameEngine {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_gameengine_free(ptr, 0);
     }
+    clear_all_chunks() {
+        wasm.gameengine_clear_all_chunks(this.__wbg_ptr);
+    }
     clear_gps_target() {
         wasm.gameengine_clear_gps_target(this.__wbg_ptr);
     }
@@ -25,9 +28,22 @@ export class GameEngine {
     /**
      * @returns {number}
      */
+    cycle_quality() {
+        const ret = wasm.gameengine_cycle_quality(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
     draw_call_count() {
         const ret = wasm.gameengine_draw_call_count(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * @param {number} keep_radius
+     */
+    evict_distant_chunks(keep_radius) {
+        wasm.gameengine_evict_distant_chunks(this.__wbg_ptr, keep_radius);
     }
     /**
      * @returns {Float32Array}
@@ -57,18 +73,65 @@ export class GameEngine {
         return v1;
     }
     /**
-     * Loads the packed real Jamshedpur binary atlas (`www/jamshedpur.bin`, format `JPK1` v1).
+     * @param {number} tx
+     * @param {number} tz
+     * @returns {boolean}
+     */
+    has_chunk(tx, tz) {
+        const ret = wasm.gameengine_has_chunk(this.__wbg_ptr, tx, tz);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    height_at(x, z) {
+        const ret = wasm.gameengine_height_at(this.__wbg_ptr, x, z);
+        return ret;
+    }
+    /**
+     * Ingests an asynchronously streamed `JPK2` v2 chunk (`www/chunks/t_<tx>_<tz>.bin`).
+     * @param {number} tx
+     * @param {number} tz
      * @param {Uint8Array | number[]} bytes
      * @returns {number}
      */
-    load_city_data(bytes) {
+    ingest_chunk(tx, tz, bytes) {
+        const val2 = +tx;
+        const val3 = +tz;
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.gameengine_load_city_data(this.__wbg_ptr, ptr0, len0);
+        const ret = wasm.gameengine_ingest_chunk(this.__wbg_ptr, val2, val3, ptr0, len0);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
         return ret[0] >>> 0;
+    }
+    /**
+     * Loads 7,470 far-field Jamshedpur skyline silhouettes (`www/skyline.bin`, `JSKY` v1).
+     * @param {Uint8Array | number[]} bytes
+     */
+    load_skyline_data(bytes) {
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameengine_load_skyline_data(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * Loads real AWS Terrarium DEM terrain + landcover (`www/terrain.bin`, `JTRN` v1)
+     * and rebuilds all handcrafted Jamshedpur hero landmarks onto exact terrain elevation.
+     * @param {Uint8Array | number[]} bytes
+     */
+    load_terrain_data(bytes) {
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameengine_load_terrain_data(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
     }
     /**
      * @returns {number}
@@ -123,6 +186,12 @@ export class GameEngine {
      */
     set_paused(paused) {
         wasm.gameengine_set_paused(this.__wbg_ptr, paused);
+    }
+    /**
+     * @param {number} q
+     */
+    set_quality(q) {
+        wasm.gameengine_set_quality(this.__wbg_ptr, q);
     }
     /**
      * @param {boolean} reduced

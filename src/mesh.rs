@@ -113,7 +113,7 @@ impl MeshBuilder {
             let (sa, ca) = a.sin_cos();
             let nb = Vec3::new(base.x + ca * r_bottom, base.y, base.z + sa * r_bottom);
             let nt = Vec3::new(base.x + ca * r_top, base.y + height, base.z + sa * r_top);
-            self.push_quad(prev_b, nb, nt, prev_t, col, emit);
+            self.push_quad(nb, prev_b, prev_t, nt, col, emit);
             if r_top > 0.01 {
                 self.push_tri(top_c, nt, prev_t, col, emit);
             }
@@ -125,22 +125,55 @@ impl MeshBuilder {
         }
     }
 
-    /// Extrudes a real OpenStreetMap road polyline into flat asphalt ribbon + optional center dashes & bridge parapets.
-    pub fn add_road_ribbon(
+    /// Push a flat upward-facing quad following arbitrary vertex heights (for terrain-conforming roads & rivers).
+    pub fn push_flat_quad_y(
+        &mut self,
+        p0: (f32, f32, f32),
+        p1: (f32, f32, f32),
+        p2: (f32, f32, f32),
+        p3: (f32, f32, f32),
+        col: [f32; 3],
+        emit: f32,
+    ) {
+        let a = Vec3::new(p0.0, p0.1, p0.2);
+        let b = Vec3::new(p1.0, p1.1, p1.2);
+        let c = Vec3::new(p2.0, p2.1, p2.2);
+        let d = Vec3::new(p3.0, p3.1, p3.2);
+        let mut n = b.sub(a).cross(c.sub(a)).normalize();
+        if n.y < 0.0 {
+            n = n.scale(-1.0);
+        }
+        let i0 = self.push_vert(a, n, col, emit);
+        let i1 = self.push_vert(b, n, col, emit);
+        let i2 = self.push_vert(c, n, col, emit);
+        let i3 = self.push_vert(d, n, col, emit);
+        let cross = (p1.0 - p0.0) * (p2.2 - p0.2) - (p1.2 - p0.2) * (p2.0 - p0.0);
+        if cross < 0.0 {
+            self.indices.extend_from_slice(&[i0, i1, i2, i0, i2, i3]);
+        } else {
+            self.indices.extend_from_slice(&[i0, i2, i1, i0, i3, i2]);
+        }
+    }
+
+    /// Extrudes a real OpenStreetMap road polyline on real terrain with curbs, grained asphalt (-2.0), dashes & bridges.
+    pub fn add_road_ribbon<F>(
         &mut self,
         pts: &[(f32, f32)],
         half_w: f32,
-        y: f32,
+        y_off: f32,
         road_col: [f32; 3],
         dash_col: Option<[f32; 3]>,
         is_bridge: bool,
-    ) {
+        height_fn: &F,
+    ) where
+        F: Fn(f32, f32) -> f32,
+    {
         if pts.len() < 2 {
             return;
         }
-        let curb_col = [0.068, 0.076, 0.095];
-        let rail_col = [0.11, 0.125, 0.15];
-        let deck_y = if is_bridge { y + 0.55 } else { y };
+        let curb_col = [0.34, 0.33, 0.30];
+        let rail_col = [0.46, 0.46, 0.48];
+        let extra = if is_bridge { y_off + 1.35 } else { y_off };
         let mut acc_dist = 0.0f32;
 
         for i in 0..(pts.len() - 1) {
@@ -149,28 +182,30 @@ impl MeshBuilder {
             let dx = bx - ax;
             let dz = bz - az;
             let len = (dx * dx + dz * dz).sqrt();
-            if len < 0.2 {
+            if len < 0.25 {
                 continue;
             }
             let nx = -dz / len;
             let nz = dx / len;
+            let ya = height_fn(ax, az) + extra;
+            let yb = height_fn(bx, bz) + extra;
 
-            // Main asphalt segment
-            let l0 = (ax + nx * half_w, az + nz * half_w);
-            let r0 = (ax - nx * half_w, az - nz * half_w);
-            let r1 = (bx - nx * half_w, bz - nz * half_w);
-            let l1 = (bx + nx * half_w, bz + nz * half_w);
-            self.push_flat_quad(l0, r0, r1, l1, deck_y, road_col, 0.0);
+            let l0 = (ax + nx * half_w, ya, az + nz * half_w);
+            let r0 = (ax - nx * half_w, ya, az - nz * half_w);
+            let r1 = (bx - nx * half_w, yb, bz - nz * half_w);
+            let l1 = (bx + nx * half_w, yb, bz + nz * half_w);
+            self.push_flat_quad_y(l0, r0, r1, l1, road_col, -2.0);
 
-            // Subtle curb/sidewalk edge on wider roads
-            if half_w >= 4.2 {
-                let cw = half_w + 1.1;
-                let cl0 = (ax + nx * cw, az + nz * cw);
-                let cr0 = (ax - nx * cw, az - nz * cw);
-                let cr1 = (bx - nx * cw, bz - nz * cw);
-                let cl1 = (bx + nx * cw, bz + nz * cw);
-                self.push_flat_quad(cl0, l0, l1, cl1, deck_y - 0.025, curb_col, 0.0);
-                self.push_flat_quad(r0, cr0, cr1, r1, deck_y - 0.025, curb_col, 0.0);
+            // Concrete footpaths / shoulders on wider avenues
+            if half_w >= 3.6 {
+                let cw = half_w + 1.25;
+                let cy_off = -0.02;
+                let cl0 = (ax + nx * cw, ya + cy_off, az + nz * cw);
+                let cr0 = (ax - nx * cw, ya + cy_off, az - nz * cw);
+                let cr1 = (bx - nx * cw, yb + cy_off, bz - nz * cw);
+                let cl1 = (bx + nx * cw, yb + cy_off, bz + nz * cw);
+                self.push_flat_quad_y(cl0, l0, l1, cl1, curb_col, 0.0);
+                self.push_flat_quad_y(r0, cr0, cr1, r1, curb_col, 0.0);
             }
 
             // Elevated bridge side guardrails + glowing amber marker strip
@@ -178,17 +213,18 @@ impl MeshBuilder {
                 let yaw = dx.atan2(dz);
                 let mx = (ax + bx) * 0.5;
                 let mz = (az + bz) * 0.5;
+                let my = (ya + yb) * 0.5;
                 for side in [-1.0_f32, 1.0_f32] {
                     let px = mx + nx * (half_w + 0.35) * side;
                     let pz = mz + nz * (half_w + 0.35) * side;
-                    self.add_box_yaw(Vec3::new(px, deck_y + 0.45, pz), Vec3::new(0.45, 0.9, len + 0.3), yaw, rail_col, 0.0);
-                    self.add_box_yaw(Vec3::new(px, deck_y + 0.96, pz), Vec3::new(0.24, 0.14, len + 0.2), yaw, [0.95, 0.58, 0.24], 0.85);
+                    self.add_box_yaw(Vec3::new(px, my + 0.45, pz), Vec3::new(0.45, 0.9, len + 0.3), yaw, rail_col, 0.0);
+                    self.add_box_yaw(Vec3::new(px, my + 0.96, pz), Vec3::new(0.24, 0.14, len + 0.2), yaw, [0.95, 0.58, 0.24], 0.85);
                 }
             }
 
-            // Crisp dashed centerline paint on major Jamshedpur avenues
+            // Dashed centerline paint on major Jamshedpur avenues (float-safe increment!)
             if let Some(dc) = dash_col {
-                let dash_w = 0.18;
+                let dash_w = 0.20;
                 let period = 8.0_f32;
                 let dash_len = 3.4_f32;
                 let mut t = 0.0_f32;
@@ -200,19 +236,20 @@ impl MeshBuilder {
                         let rem = dash_len - phase;
                         let s0 = t / len;
                         let s1 = (t + rem).min(len) / len;
-                        let p0x = ax + dx * s0;
-                        let p0z = az + dz * s0;
-                        let p1x = ax + dx * s1;
-                        let p1z = az + dz * s1;
                         if (s1 - s0) * len > 0.25 {
-                            self.push_flat_quad(
-                                (p0x + nx * dash_w, p0z + nz * dash_w),
-                                (p0x - nx * dash_w, p0z - nz * dash_w),
-                                (p1x - nx * dash_w, p1z - nz * dash_w),
-                                (p1x + nx * dash_w, p1z + nz * dash_w),
-                                deck_y + 0.025,
+                            let p0x = ax + dx * s0;
+                            let p0z = az + dz * s0;
+                            let p1x = ax + dx * s1;
+                            let p1z = az + dz * s1;
+                            let y0 = ya + (yb - ya) * s0 + 0.03;
+                            let y1 = ya + (yb - ya) * s1 + 0.03;
+                            self.push_flat_quad_y(
+                                (p0x + nx * dash_w, y0, p0z + nz * dash_w),
+                                (p0x - nx * dash_w, y0, p0z - nz * dash_w),
+                                (p1x - nx * dash_w, y1, p1z - nz * dash_w),
+                                (p1x + nx * dash_w, y1, p1z + nz * dash_w),
                                 dc,
-                                0.55,
+                                0.25,
                             );
                         }
                         t += rem.max(0.25);
@@ -225,7 +262,7 @@ impl MeshBuilder {
         }
     }
 
-    /// Flat water ribbon for rivers/streams without closed bank polygons.
+    /// Flat water ribbon for rivers/streams (emits -1.0 for shimmering water shader).
     pub fn add_water_ribbon(&mut self, pts: &[(f32, f32)], half_w: f32, y: f32, col: [f32; 3]) {
         if pts.len() < 2 {
             return;
@@ -248,12 +285,12 @@ impl MeshBuilder {
                 (bx + nx * half_w, bz + nz * half_w),
                 y,
                 col,
-                0.0,
+                -1.0,
             );
         }
     }
 
-    /// Ear-clipped flat upward polygon (handles concave riverbanks, lakes, and parks cleanly).
+    /// Ear-clipped flat upward polygon (handles concave riverbanks, lakes, parks, and roofs cleanly).
     pub fn add_flat_poly(&mut self, pts: &[(f32, f32)], y: f32, col: [f32; 3], emit: f32) {
         if pts.len() < 3 {
             return;
@@ -274,7 +311,6 @@ impl MeshBuilder {
             (0..pts.len()).rev().collect()
         };
 
-        // Ear clipping with safety guard
         let mut guard = pts.len() * pts.len() + 16;
         let mut clipped_any = false;
         while idx.len() > 3 && guard > 0 {
@@ -302,7 +338,6 @@ impl MeshBuilder {
                     }
                 }
                 if !inside {
-                    // Emit CCW upward (+Y normal)
                     self.indices.extend_from_slice(&[base + a as u32, base + c as u32, base + b as u32]);
                     idx.remove(i);
                     found = true;
@@ -317,26 +352,40 @@ impl MeshBuilder {
         if idx.len() == 3 {
             self.indices.extend_from_slice(&[base + idx[0] as u32, base + idx[2] as u32, base + idx[1] as u32]);
         } else if !clipped_any && pts.len() >= 3 {
-            // Simple fan fallback for self-intersecting OSM outlines
             for i in 1..(pts.len() - 1) {
                 self.indices.extend_from_slice(&[base, base + (i + 1) as u32, base + i as u32]);
             }
         }
     }
 
-    /// Extrudes a real OSM building footprint into a dusk-lit 3D structure with window bands & roof.
-    pub fn add_extruded_building(&mut self, pts: &[(f32, f32)], height: f32, style: u8) {
+    /// Extrudes a real Overture/OSM building footprint seated on real DEM terrain with procedural facade windows (-3.0).
+    pub fn add_extruded_building(&mut self, pts: &[(f32, f32)], base_y: f32, height: f32, style: u8, roof: u8) {
         if pts.len() < 3 {
             return;
         }
-        let (base_col, win_col, win_emit) = match style {
-            1 => ([0.068, 0.058, 0.072], [0.95, 0.56, 0.24], 1.15), // Commercial (warm copper)
-            2 => ([0.052, 0.060, 0.072], [0.46, 0.64, 0.78], 0.65), // Industrial (steel/Telco)
-            3 => ([0.072, 0.078, 0.095], [0.16, 0.80, 0.92], 1.05), // Civic/Temple/University (cyan)
-            4 => ([0.060, 0.064, 0.080], [0.92, 0.72, 0.44], 0.95), // Apartments
-            _ => ([0.054, 0.058, 0.074], [0.85, 0.58, 0.30], 0.75), // Residential
+        let hash = ((pts[0].0 * 13.7 + pts[0].1 * 9.3).sin() * 0.5 + 0.5) as f32;
+        let (base_col, roof_col) = match style {
+            1 => ([0.34 + hash * 0.08, 0.36 + hash * 0.06, 0.40], [0.22, 0.24, 0.28]), // Commercial glass/steel
+            2 => ([0.26 + hash * 0.06, 0.27, 0.29], [0.24, 0.30, 0.34]),               // Industrial Tata shed
+            3 => ([0.52, 0.24 + hash * 0.04, 0.19], [0.38, 0.18, 0.14]),               // School / College red brick
+            4 => ([0.62, 0.65, 0.66], [0.22, 0.44, 0.48]),                             // Hospital crisp white/teal
+            5 => ([0.68, 0.44, 0.22], [0.76, 0.36, 0.14]),                             // Temple / Religious saffron/terracotta
+            6 => ([0.44 + hash * 0.12, 0.42 + hash * 0.08, 0.38], [0.30, 0.28, 0.26]), // Apartments
+            7 => ([0.38, 0.39, 0.42], [0.16, 0.34, 0.46]),                             // Stadium
+            _ => (
+                // Authentic Jamshedpur colony palette: warm cream, terracotta, pale peach, sage, light blue
+                if hash < 0.25 {
+                    [0.54, 0.48, 0.40]
+                } else if hash < 0.5 {
+                    [0.50, 0.38, 0.32]
+                } else if hash < 0.75 {
+                    [0.44, 0.46, 0.44]
+                } else {
+                    [0.46, 0.48, 0.54]
+                },
+                [0.28, 0.27, 0.26],
+            ),
         };
-        let roof_col = [base_col[0] * 0.72, base_col[1] * 0.72, base_col[2] * 0.8];
 
         let area = signed_area_xz(pts);
         let oriented: Vec<(f32, f32)> = if area >= 0.0 {
@@ -345,6 +394,8 @@ impl MeshBuilder {
             pts.iter().copied().rev().collect()
         };
 
+        let y0 = base_y - 1.2; // sink skirt slightly so buildings never float on slopes
+        let y1 = base_y + height;
         let n = oriented.len();
         for i in 0..n {
             let (ax, az) = oriented[i];
@@ -355,39 +406,49 @@ impl MeshBuilder {
             if len < 0.25 {
                 continue;
             }
-            // Outward normal for CCW XZ ring
             let wn = Vec3::new(dz / len, 0.0, -dx / len);
-            let p0 = Vec3::new(ax, 0.0, az);
-            let p1 = Vec3::new(bx, 0.0, bz);
-            let p2 = Vec3::new(bx, height, bz);
-            let p3 = Vec3::new(ax, height, az);
-            let i0 = self.push_vert(p0, wn, base_col, 0.0);
-            let i1 = self.push_vert(p1, wn, base_col, 0.0);
-            let i2 = self.push_vert(p2, wn, base_col, 0.0);
-            let i3 = self.push_vert(p3, wn, base_col, 0.0);
+            let i0 = self.push_vert(Vec3::new(ax, y0, az), wn, base_col, -3.0);
+            let i1 = self.push_vert(Vec3::new(bx, y0, bz), wn, base_col, -3.0);
+            let i2 = self.push_vert(Vec3::new(bx, y1, bz), wn, base_col, -3.0);
+            let i3 = self.push_vert(Vec3::new(ax, y1, az), wn, base_col, -3.0);
             self.indices.extend_from_slice(&[i0, i2, i1, i0, i3, i2]);
-
-            // Subtle glowing horizontal window band on taller buildings
-            if height >= 7.0 && len >= 4.0 {
-                let bands = ((height - 3.0) / 3.8).min(5.0) as i32;
-                let off = 0.08;
-                for f in 0..bands {
-                    let y0 = 2.5 + f as f32 * 3.8;
-                    let y1 = y0 + 0.52;
-                    let wx0 = ax + wn.x * off;
-                    let wz0 = az + wn.z * off;
-                    let wx1 = bx + wn.x * off;
-                    let wz1 = bz + wn.z * off;
-                    let j0 = self.push_vert(Vec3::new(wx0, y0, wz0), wn, win_col, win_emit);
-                    let j1 = self.push_vert(Vec3::new(wx1, y0, wz1), wn, win_col, win_emit);
-                    let j2 = self.push_vert(Vec3::new(wx1, y1, wz1), wn, win_col, win_emit);
-                    let j3 = self.push_vert(Vec3::new(wx0, y1, wz0), wn, win_col, win_emit);
-                    self.indices.extend_from_slice(&[j0, j2, j1, j0, j3, j2]);
-                }
-            }
         }
-        // Flat rooftop
-        self.add_flat_poly(&oriented, height, roof_col, 0.0);
+
+        if roof == 1 || roof == 2 {
+            // Subtle pitched/pyramid roof or dome silhouette
+            let cx = oriented.iter().map(|p| p.0).sum::<f32>() / n as f32;
+            let cz = oriented.iter().map(|p| p.1).sum::<f32>() / n as f32;
+            let peak = y1 + if roof == 2 { 2.8 } else { 1.8 };
+            let rcol = if style == 5 { [0.80, 0.36, 0.14] } else if style == 2 { [0.22, 0.32, 0.38] } else { roof_col };
+            for i in 0..n {
+                let (ax, az) = oriented[i];
+                let (bx, bz) = oriented[(i + 1) % n];
+                self.push_tri(
+                    Vec3::new(ax, y1, az),
+                    Vec3::new(cx, peak, cz),
+                    Vec3::new(bx, y1, bz),
+                    rcol,
+                    0.0,
+                );
+            }
+        } else {
+            self.add_flat_poly(&oriented, y1, roof_col, -3.0);
+        }
+    }
+
+    pub fn add_water_tower(&mut self, x: f32, y: f32, z: f32) {
+        let conc = [0.58, 0.56, 0.52];
+        self.add_cylinder(Vec3::new(x, y - 0.5, z), 2.4, 1.8, 16.0, 8, conc, 0.0);
+        self.add_cylinder(Vec3::new(x, y + 15.5, z), 2.2, 5.2, 3.0, 10, conc, 0.0);
+        self.add_cylinder(Vec3::new(x, y + 18.5, z), 5.2, 5.2, 4.8, 10, [0.24, 0.50, 0.68], 0.0);
+        self.add_cylinder(Vec3::new(x, y + 23.3, z), 5.4, 0.6, 2.2, 10, conc, 0.0);
+    }
+
+    pub fn add_power_tower(&mut self, x: f32, y: f32, z: f32) {
+        let steel = [0.34, 0.36, 0.38];
+        self.add_cylinder(Vec3::new(x, y - 0.5, z), 1.8, 0.35, 24.0, 4, steel, 0.0);
+        self.add_box(Vec3::new(x, y + 16.0, z), Vec3::new(7.5, 0.5, 0.5), steel, 0.0);
+        self.add_box(Vec3::new(x, y + 21.0, z), Vec3::new(5.2, 0.5, 0.5), steel, 0.0);
     }
 
     pub fn add_wheel_mesh(&mut self, radius: f32, width: f32, segs: u32) {
@@ -461,41 +522,42 @@ impl MeshBuilder {
         }
     }
 
-    pub fn add_tree(&mut self, x: f32, z: f32, scale: f32) {
-        self.add_cylinder(Vec3::new(x, 0.0, z), 0.24 * scale, 0.14 * scale, 2.0 * scale, 5, [0.14, 0.09, 0.06], 0.0);
-        self.add_cylinder(Vec3::new(x, 1.7 * scale, z), 1.55 * scale, 0.0, 2.4 * scale, 6, [0.036, 0.19, 0.14], 0.0);
-        self.add_cylinder(Vec3::new(x, 2.9 * scale, z), 1.12 * scale, 0.0, 1.9 * scale, 6, [0.052, 0.26, 0.19], 0.0);
+    pub fn add_tree(&mut self, x: f32, y: f32, z: f32, scale: f32) {
+        let base_y = y - 0.35;
+        self.add_cylinder(Vec3::new(x, base_y, z), 0.28 * scale, 0.16 * scale, 2.2 * scale, 5, [0.28, 0.18, 0.11], 0.0);
+        self.add_cylinder(Vec3::new(x, base_y + 1.8 * scale, z), 1.85 * scale, 0.0, 2.8 * scale, 6, [0.09, 0.28, 0.11], 0.0);
+        self.add_cylinder(Vec3::new(x, base_y + 3.2 * scale, z), 1.32 * scale, 0.0, 2.2 * scale, 6, [0.13, 0.36, 0.13], 0.0);
     }
 
-    pub fn add_lamp(&mut self, x: f32, z: f32) {
-        self.add_cylinder(Vec3::new(x, 0.0, z), 0.11, 0.07, 4.8, 5, [0.07, 0.085, 0.11], 0.0);
-        self.add_box(Vec3::new(x, 4.88, z), Vec3::new(0.55, 0.18, 0.55), [1.0, 0.65, 0.30], 1.9);
+    pub fn add_lamp(&mut self, x: f32, y: f32, z: f32) {
+        self.add_cylinder(Vec3::new(x, y - 0.2, z), 0.12, 0.08, 5.2, 5, [0.24, 0.26, 0.30], 0.0);
+        self.add_box(Vec3::new(x, y + 5.1, z), Vec3::new(0.62, 0.20, 0.62), [1.0, 0.78, 0.42], 1.5);
     }
 
-    pub fn add_arch(&mut self, x: f32, z: f32, yaw: f32, span: f32, height: f32, accent: [f32; 3]) {
-        let dark = [0.045, 0.055, 0.075];
+    pub fn add_arch(&mut self, x: f32, y: f32, z: f32, yaw: f32, span: f32, height: f32, accent: [f32; 3]) {
+        let dark = [0.10, 0.12, 0.16];
         let (sy, cy) = yaw.sin_cos();
         let half = span * 0.5;
-        let p_left = Vec3::new(x - cy * half, height * 0.5, z + sy * half);
-        let p_right = Vec3::new(x + cy * half, height * 0.5, z - sy * half);
+        let p_left = Vec3::new(x - cy * half, y + height * 0.5, z + sy * half);
+        let p_right = Vec3::new(x + cy * half, y + height * 0.5, z - sy * half);
 
-        self.add_box_yaw(p_left, Vec3::new(0.65, height, 0.65), yaw, dark, 0.0);
-        self.add_box_yaw(p_right, Vec3::new(0.65, height, 0.65), yaw, dark, 0.0);
-        self.add_box_yaw(Vec3::new(x, height + 0.32, z), Vec3::new(span + 0.9, 0.64, 0.8), yaw, dark, 0.0);
-        self.add_box_yaw(Vec3::new(x, height - 0.02, z), Vec3::new(span + 0.15, 0.24, 0.86), yaw, accent, 1.85);
+        self.add_box_yaw(p_left, Vec3::new(0.7, height + 0.5, 0.7), yaw, dark, 0.0);
+        self.add_box_yaw(p_right, Vec3::new(0.7, height + 0.5, 0.7), yaw, dark, 0.0);
+        self.add_box_yaw(Vec3::new(x, y + height + 0.34, z), Vec3::new(span + 0.9, 0.68, 0.84), yaw, dark, 0.0);
+        self.add_box_yaw(Vec3::new(x, y + height - 0.02, z), Vec3::new(span + 0.15, 0.26, 0.90), yaw, accent, 1.45);
         self.add_box_yaw(
-            Vec3::new(x - cy * (half - 0.28), height * 0.5, z + sy * (half - 0.28)),
-            Vec3::new(0.16, height * 0.85, 0.72),
+            Vec3::new(x - cy * (half - 0.28), y + height * 0.5, z + sy * (half - 0.28)),
+            Vec3::new(0.18, height * 0.85, 0.76),
             yaw,
             accent,
-            1.45,
+            1.25,
         );
         self.add_box_yaw(
-            Vec3::new(x + cy * (half - 0.28), height * 0.5, z - sy * (half - 0.28)),
-            Vec3::new(0.16, height * 0.85, 0.72),
+            Vec3::new(x + cy * (half - 0.28), y + height * 0.5, z - sy * (half - 0.28)),
+            Vec3::new(0.18, height * 0.85, 0.76),
             yaw,
             accent,
-            1.45,
+            1.25,
         );
     }
 }
