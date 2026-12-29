@@ -150,7 +150,7 @@ impl GameEngine {
 
         // Infinite-feel base terrain slab underneath streamed Jamshedpur tiles
         let mut g_mb = MeshBuilder::new();
-        g_mb.add_box(Vec3::new(0.0, -0.8, 0.0), Vec3::new(16000.0, 1.5, 16000.0), [0.036, 0.044, 0.058], 0.0);
+        g_mb.add_box(Vec3::new(0.0, -1.25, 0.0), Vec3::new(16000.0, 1.5, 16000.0), [0.036, 0.044, 0.058], 0.0);
         let ground_mesh = upload_mesh(&gl, &g_mb)?;
 
         // Handcrafted RK Monument at Sakchi Golchakkar + 6 glowing portfolio district arches

@@ -189,30 +189,35 @@ impl MeshBuilder {
             // Crisp dashed centerline paint on major Jamshedpur avenues
             if let Some(dc) = dash_col {
                 let dash_w = 0.18;
-                let period = 8.0;
-                let dash_len = 3.4;
-                let mut t = 0.0f32;
-                while t < len {
-                    let phase = (acc_dist + t) % period;
+                let period = 8.0_f32;
+                let dash_len = 3.4_f32;
+                let mut t = 0.0_f32;
+                let mut dash_guard = 0u32;
+                while t < len && dash_guard < 256 {
+                    dash_guard += 1;
+                    let phase = (acc_dist + t).rem_euclid(period);
                     if phase < dash_len {
+                        let rem = dash_len - phase;
                         let s0 = t / len;
-                        let s1 = ((t + (dash_len - phase)).min(len)) / len;
+                        let s1 = (t + rem).min(len) / len;
                         let p0x = ax + dx * s0;
                         let p0z = az + dz * s0;
                         let p1x = ax + dx * s1;
                         let p1z = az + dz * s1;
-                        self.push_flat_quad(
-                            (p0x + nx * dash_w, p0z + nz * dash_w),
-                            (p0x - nx * dash_w, p0z - nz * dash_w),
-                            (p1x - nx * dash_w, p1z - nz * dash_w),
-                            (p1x + nx * dash_w, p1z + nz * dash_w),
-                            deck_y + 0.025,
-                            dc,
-                            0.55,
-                        );
-                        t += dash_len - phase;
+                        if (s1 - s0) * len > 0.25 {
+                            self.push_flat_quad(
+                                (p0x + nx * dash_w, p0z + nz * dash_w),
+                                (p0x - nx * dash_w, p0z - nz * dash_w),
+                                (p1x - nx * dash_w, p1z - nz * dash_w),
+                                (p1x + nx * dash_w, p1z + nz * dash_w),
+                                deck_y + 0.025,
+                                dc,
+                                0.55,
+                            );
+                        }
+                        t += rem.max(0.25);
                     } else {
-                        t += period - phase;
+                        t += (period - phase).max(0.25);
                     }
                 }
             }

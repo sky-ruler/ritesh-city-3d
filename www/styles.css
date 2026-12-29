@@ -1292,7 +1292,8 @@ body.mode-title .speedo-wrap {
   .hud-nav {
     width: 100%;
     justify-content: space-between;
-    padding: 3px;
+    gap: 4px;
+    padding: 3px 4px;
     border-radius: 999px;
     backdrop-filter: none;
     background: var(--surface-mobile);
@@ -1302,17 +1303,26 @@ body.mode-title .speedo-wrap {
     gap: 1px;
   }
 
+  .nav-utils {
+    gap: 1px;
+  }
+
   .nav-pill {
-    height: 30px;
-    padding: 0 7px;
-    font-size: 0.71rem;
+    height: 29px;
+    padding: 0 5.5px;
+    font-size: 0.69rem;
   }
 
   .nav-util {
-    width: 27px;
-    height: 27px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     justify-content: center;
+  }
+
+  .nav-util .hud-ico {
+    width: 14px;
+    height: 14px;
   }
 
   .util-text,

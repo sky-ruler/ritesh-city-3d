@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=13';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=14';
 import {
   SITE,
   PROJECTS,
@@ -1584,7 +1584,7 @@ async function boot() {
     bootFill.style.width = '24%';
     bootLabel.textContent = 'Loading WebAssembly & Jamshedpur street data';
     const [, binRes, radarRes] = await Promise.all([
-      init('/pkg/portfolio_wasm_bg.wasm?v=13'),
+      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=14' }),
       fetch('/jamshedpur.bin?v=13'),
       fetch('/radar.json?v=13'),
     ]);

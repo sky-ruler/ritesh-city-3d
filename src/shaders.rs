@@ -92,11 +92,14 @@ void main() {
     vec3 hill_col = mix(vec3(0.018, 0.026, 0.038), horizon * 0.28, 0.35);
     col = mix(col, hill_col, hill_mask * ground_mask * 0.92);
 
-    // Subtle filmic starfield in zenith
-    vec2 star_cell = floor(uv * vec2(u_aspect * 128.0, 128.0));
+    // Subtle pinpoint starfield in zenith
+    vec2 star_uv = uv * vec2(u_aspect * 210.0, 210.0);
+    vec2 star_cell = floor(star_uv);
+    vec2 star_f = fract(star_uv) - 0.5;
     float st = hash12(star_cell);
-    float star_mask = smoothstep(0.9962, 0.999, st) * smoothstep(0.56, 0.86, uv.y);
-    col += vec3(0.72, 0.86, 1.0) * star_mask * star_amt;
+    float star_pt = 1.0 - smoothstep(0.08, 0.34, length(star_f));
+    float star_mask = smoothstep(0.992, 0.9985, st) * star_pt * smoothstep(0.54, 0.86, uv.y);
+    col += vec3(0.76, 0.88, 1.0) * star_mask * star_amt * 1.15;
 
     col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
     fragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);
