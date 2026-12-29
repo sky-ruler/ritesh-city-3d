@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=20';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=22';
 import {
   SITE,
   PROJECTS,
@@ -9,78 +9,29 @@ import {
   PRINCIPLES,
 } from '/data.js?v=12';
 
-const DISTRICT_META = [
-  {
-    id: 0,
-    label: PROJECTS[0].zoneTitle,
-    area: 'DAV Gate',
-    title: PROJECTS[0].title,
-    kicker: `DAV Bistupur Gate · ${PROJECTS[0].category}`,
-    accent: PROJECTS[0].accent,
-    px: -2693.2,
-    pz: 751.6,
-    kind: 'project',
-    slug: PROJECTS[0].slug,
-  },
-  {
-    id: 1,
-    label: PROJECTS[1].zoneTitle,
-    area: 'DAV Heritage',
-    title: PROJECTS[1].title,
-    kicker: `Heritage Rotunda · ${PROJECTS[1].category}`,
-    accent: PROJECTS[1].accent,
-    px: -2668.0,
-    pz: 824.0,
-    kind: 'project',
-    slug: PROJECTS[1].slug,
-  },
-  {
-    id: 2,
-    label: PROJECTS[2].zoneTitle,
-    area: 'Inner Circle',
-    title: PROJECTS[2].title,
-    kicker: `Inner Circle Rd · ${PROJECTS[2].category}`,
-    accent: PROJECTS[2].accent,
-    px: -2507.2,
-    pz: 614.4,
-    kind: 'project',
-    slug: PROJECTS[2].slug,
-  },
-  {
-    id: 3,
-    label: PROJECTS[3].zoneTitle,
-    area: 'Kharkai Link',
-    title: PROJECTS[3].title,
-    kicker: `Kharkai Link Rd · ${PROJECTS[3].category}`,
-    accent: PROJECTS[3].accent,
-    px: -2927.8,
-    pz: 570.9,
-    kind: 'project',
-    slug: PROJECTS[3].slug,
-  },
-  {
-    id: 4,
-    label: 'About Ritesh',
-    area: 'P&M Mall Rd',
-    title: 'About & Stack',
-    kicker: 'P&M Hi-Tech · Bistupur',
-    accent: '#ec8f52',
-    px: -2751.8,
-    pz: 1214.6,
-    kind: 'about',
-  },
-  {
-    id: 5,
-    label: 'Contact Beacon',
-    area: 'TMH North',
-    title: 'Contact & Links',
-    kicker: 'Outer Circle · Bistupur',
-    accent: '#38bdf8',
-    px: -2427.9,
-    pz: 538.2,
-    kind: 'contact',
-  },
-];
+const ZONE_DISTRICTS_META = {
+  0: [
+    { id: 0, label: PROJECTS[0].zoneTitle, area: 'DAV Gate', title: PROJECTS[0].title, kicker: `DAV Bistupur Gate · ${PROJECTS[0].category}`, accent: PROJECTS[0].accent, px: -2693.2, pz: 751.6, kind: 'project', slug: PROJECTS[0].slug },
+    { id: 1, label: PROJECTS[1].zoneTitle, area: 'DAV Heritage', title: PROJECTS[1].title, kicker: `Heritage Rotunda · ${PROJECTS[1].category}`, accent: PROJECTS[1].accent, px: -2668.0, pz: 824.0, kind: 'project', slug: PROJECTS[1].slug },
+    { id: 2, label: PROJECTS[2].zoneTitle, area: 'Inner Circle', title: PROJECTS[2].title, kicker: `Inner Circle Rd · ${PROJECTS[2].category}`, accent: PROJECTS[2].accent, px: -2507.2, pz: 614.4, kind: 'project', slug: PROJECTS[2].slug },
+    { id: 3, label: PROJECTS[3].zoneTitle, area: 'Kharkai Link', title: PROJECTS[3].title, kicker: `Kharkai Link Rd · ${PROJECTS[3].category}`, accent: PROJECTS[3].accent, px: -2927.8, pz: 570.9, kind: 'project', slug: PROJECTS[3].slug },
+    { id: 4, label: 'About Ritesh', area: 'P&M Mall Rd', title: 'About & Stack', kicker: 'P&M Hi-Tech · Bistupur', accent: '#ec8f52', px: -2751.8, pz: 1214.6, kind: 'about' },
+    { id: 5, label: 'Contact Beacon', area: 'TMH North', title: 'Contact & Links', kicker: 'Outer Circle · Bistupur', accent: '#38bdf8', px: -2427.9, pz: 538.2, kind: 'contact' },
+  ],
+  1: [
+    { id: 0, label: PROJECTS[0].zoneTitle, area: 'RVS Gate', title: PROJECTS[0].title, kicker: `RVS Academy · Dimna Rd`, accent: PROJECTS[0].accent, px: 3022.7, pz: -4326.9, kind: 'project', slug: PROJECTS[0].slug },
+    { id: 1, label: PROJECTS[1].zoneTitle, area: 'RVS Courtyard', title: PROJECTS[1].title, kicker: `Ran Vijay Singh Academy`, accent: PROJECTS[1].accent, px: 3048.4, pz: -4403.7, kind: 'project', slug: PROJECTS[1].slug },
+    { id: 2, label: PROJECTS[2].zoneTitle, area: 'West Mango', title: PROJECTS[2].title, kicker: `Mango · ${PROJECTS[2].category}`, accent: PROJECTS[2].accent, px: 2836.7, pz: -4380.7, kind: 'project', slug: PROJECTS[2].slug },
+    { id: 3, label: PROJECTS[3].zoneTitle, area: 'East Mango', title: PROJECTS[3].title, kicker: `Mango · ${PROJECTS[3].category}`, accent: PROJECTS[3].accent, px: 3195.4, pz: -4373.9, kind: 'project', slug: PROJECTS[3].slug },
+    { id: 4, label: 'About Ritesh', area: 'Siroman Nagar', title: 'About & Stack', kicker: 'Siroman Nagar · Mango', accent: '#ec8f52', px: 3005.9, pz: -4457.5, kind: 'about' },
+    { id: 5, label: 'Contact Beacon', area: 'Dimna Rd South', title: 'Contact & Links', kicker: 'Dimna Road · Mango', accent: '#38bdf8', px: 3038.9, pz: -4121.9, kind: 'contact' },
+  ],
+};
+
+let DISTRICT_META = ZONE_DISTRICTS_META[0].map((d) => ({ ...d }));
+let currentZoneId = 0;
+const zoneCache = new Map();
+let cityMapData = null;
 
 const MOOD_NAMES = ['Day', 'Dusk', 'Sunset', 'Night'];
 const QUALITY_NAMES = ['Balanced', 'High', 'Ultra'];
@@ -1002,91 +953,402 @@ window.addEventListener('blur', () => {
 });
 
 // Spatial index for fast 60fps local street culling on the zoomed radar minimap
-let localGrid = null;
-const RADAR_CELL = 512;
-let fullMapBase = null;
-let fullMapProj = { scale: 1, ox: 0, oy: 0, minX: -6400, maxX: 6600, minZ: -7000, maxZ: 6000 };
+// =========================================================================
+// Google-Maps-Style Interactive Jamshedpur Map + Seamless DAV/RVS Switcher
+// =========================================================================
+const LAT0 = 22.8046;
+const LON0 = 86.2029;
+const MLAT = 111320.0;
+const MLON = MLAT * Math.cos((LAT0 * Math.PI) / 180);
 
-function initRadarStructures(data) {
+function worldToLatLon(x, z) {
+  return [LAT0 - z / MLAT, LON0 + x / MLON];
+}
+
+function fmtDist(m) {
+  return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+}
+
+// Live camera state in world (x, z) meters + pixels-per-meter zoom
+let mapView = { cx: 0, cz: -800, ppm: 0.068, minPpm: 0.045, maxPpm: 4.5 };
+let mapFilter = 'all';
+let mapSearchQuery = '';
+let selectedPlace = null;
+let mapDrag = null;
+let mapPinch = null;
+let mapRafPending = false;
+let cityLocalGrid = null;
+const CITY_CELL = 1024;
+const zoneRadars = new Map(); // 0 -> radar_dav, 1 -> radar_rvs
+
+const mapSearchEl = document.getElementById('map-search');
+const mapZonesEl = document.getElementById('map-zones');
+const mapInfoCard = document.getElementById('map-info-card');
+const mapInfoBadge = document.getElementById('map-info-badge');
+const mapInfoTitle = document.getElementById('map-info-title');
+const mapInfoDesc = document.getElementById('map-info-desc');
+const mapInfoMeta = document.getElementById('map-info-meta');
+const mapInfoDrive = document.getElementById('map-info-drive');
+const mapInfoGps = document.getElementById('map-info-gps');
+const mapInfoZoom = document.getElementById('map-info-zoom');
+const mapInfoClose = document.getElementById('map-info-close');
+const mapScaleLine = document.getElementById('map-scale-line');
+const mapScaleLabel = document.getElementById('map-scale-label');
+const btnZoneDav = document.getElementById('btn-zone-dav');
+const btnZoneRvs = document.getElementById('btn-zone-rvs');
+
+function scheduleMapRender() {
+  if (mapRafPending) return;
+  mapRafPending = true;
+  requestAnimationFrame(() => {
+    mapRafPending = false;
+    renderFullMap();
+  });
+}
+
+function sizeFullMapCanvas() {
+  if (!fullMap) return;
+  const rect = fullMap.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(300, Math.round(rect.width * dpr));
+  const h = Math.max(240, Math.round(rect.height * dpr));
+  if (fullMap.width !== w || fullMap.height !== h) {
+    fullMap.width = w;
+    fullMap.height = h;
+  }
+}
+
+function fitMapToCity() {
+  if (!fullMap || !cityMapData) return;
+  sizeFullMapCanvas();
+  const [minX, maxX, minZ, maxZ] = cityMapData.bounds || [-6400, 6600, -7000, 6000];
+  const cw = fullMap.width;
+  const ch = fullMap.height;
+  const pad = Math.min(cw, ch) * 0.06;
+  const spanX = Math.max(100, maxX - minX);
+  const spanZ = Math.max(100, maxZ - minZ);
+  const ppm = Math.min((cw - pad * 2) / spanX, (ch - pad * 2) / spanZ);
+  mapView.minPpm = ppm * 0.85;
+  mapView.cx = (minX + maxX) * 0.5;
+  mapView.cz = (minZ + maxZ) * 0.5;
+  mapView.ppm = ppm;
+  scheduleMapRender();
+}
+
+function clampMapView() {
+  mapView.ppm = Math.max(mapView.minPpm, Math.min(mapView.maxPpm, mapView.ppm));
+  mapView.cx = Math.max(-6800, Math.min(7000, mapView.cx));
+  mapView.cz = Math.max(-7400, Math.min(6400, mapView.cz));
+}
+
+function zoomMapAround(screenX, screenY, factor) {
+  if (!fullMap) return;
+  const cw = fullMap.width;
+  const ch = fullMap.height;
+  const wx = mapView.cx + (screenX - cw * 0.5) / mapView.ppm;
+  const wz = mapView.cz + (screenY - ch * 0.5) / mapView.ppm;
+  mapView.ppm *= factor;
+  clampMapView();
+  mapView.cx = wx - (screenX - cw * 0.5) / mapView.ppm;
+  mapView.cz = wz - (screenY - ch * 0.5) / mapView.ppm;
+  clampMapView();
+  scheduleMapRender();
+}
+
+function panMapTo(x, z, targetPpm = null) {
+  mapView.cx = x;
+  mapView.cz = z;
+  if (targetPpm !== null) mapView.ppm = targetPpm;
+  clampMapView();
+  scheduleMapRender();
+}
+
+function initCityMapStructures(data) {
+  cityMapData = data;
   if (!data) return;
-  const [minX, maxX, minZ, maxZ] = data.bounds || [-6400, 6600, -7000, 6000];
   const grid = new Map();
-  const addLine = (mapKey, line) => {
-    let arr = grid.get(mapKey);
-    if (!arr) {
-      arr = [];
-      grid.set(mapKey, arr);
-    }
-    arr.push(line);
-  };
-  for (let i = 0; i < (data.local || []).length; i++) {
-    const pts = data.local[i];
+  for (const pts of data.local || []) {
     if (!pts || pts.length < 2) continue;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let j = 0; j < pts.length; j++) {
-      const px = pts[j][0];
-      const pz = pts[j][1];
-      if (px < x0) x0 = px;
-      if (px > x1) x1 = px;
-      if (pz < z0) z0 = pz;
-      if (pz > z1) z1 = pz;
+    for (const p of pts) {
+      if (p[0] < x0) x0 = p[0];
+      if (p[0] > x1) x1 = p[0];
+      if (p[1] < z0) z0 = p[1];
+      if (p[1] > z1) z1 = p[1];
     }
-    const cx0 = Math.floor(x0 / RADAR_CELL);
-    const cx1 = Math.floor(x1 / RADAR_CELL);
-    const cz0 = Math.floor(z0 / RADAR_CELL);
-    const cz1 = Math.floor(z1 / RADAR_CELL);
+    const cx0 = Math.floor(x0 / CITY_CELL);
+    const cx1 = Math.floor(x1 / CITY_CELL);
+    const cz0 = Math.floor(z0 / CITY_CELL);
+    const cz1 = Math.floor(z1 / CITY_CELL);
     for (let gx = cx0; gx <= cx1; gx++) {
       for (let gz = cz0; gz <= cz1; gz++) {
-        addLine(`${gx},${gz}`, pts);
+        const k = `${gx},${gz}`;
+        let arr = grid.get(k);
+        if (!arr) { arr = []; grid.set(k, arr); }
+        arr.push(pts);
       }
     }
   }
-  localGrid = grid;
-
-  // Compute aspect-preserving projection for full-city GPS map canvas
-  const cw = fullMap ? fullMap.width : 900;
-  const ch = fullMap ? fullMap.height : 700;
-  const pad = 28;
-  const spanX = Math.max(1, maxX - minX);
-  const spanZ = Math.max(1, maxZ - minZ);
-  const scale = Math.min((cw - pad * 2) / spanX, (ch - pad * 2) / spanZ);
-  const ox = (cw - spanX * scale) * 0.5 - minX * scale;
-  const oy = (ch - spanZ * scale) * 0.5 - minZ * scale;
-  fullMapProj = { scale, ox, oy, minX, maxX, minZ, maxZ };
-
-  buildFullMapBase(cw, ch);
+  cityLocalGrid = grid;
+  updateZonePillUI();
   populateMapSidebar();
+  if (mapModal && mapModal.open) fitMapToCity();
 }
 
-function buildFullMapBase(cw, ch) {
-  if (!radarData) return;
-  const off = document.createElement('canvas');
-  off.width = cw;
-  off.height = ch;
-  const ctx = off.getContext('2d');
-  const { scale, ox, oy } = fullMapProj;
-  const sx = (x) => ox + x * scale;
-  const sy = (z) => oy + z * scale;
+function initRadarStructures(data) {
+  if (!data) return;
+  zoneRadars.set(currentZoneId, data);
+  populateMapSidebar();
+  scheduleMapRender();
+}
 
-  ctx.fillStyle = '#07111b';
+function updateZonePillUI() {
+  if (btnZoneDav) btnZoneDav.classList.toggle('active', currentZoneId === 0);
+  if (btnZoneRvs) btnZoneRvs.classList.toggle('active', currentZoneId === 1);
+}
+
+async function fetchZoneAssets(zoneId) {
+  if (zoneCache.has(zoneId)) return zoneCache.get(zoneId);
+  const files = zoneId === 1
+    ? ['/terrain_rvs.bin?v=22', '/focus_rvs.bin?v=22', '/radar_rvs.json?v=22']
+    : ['/terrain.bin?v=22', '/focus.bin?v=22', '/radar_dav.json?v=22'];
+  showToast(`Loading ${zoneId === 1 ? 'RVS Academy (Dimna Rd)' : 'DAV Bistupur'}…`);
+  const [tr, fr, rr] = await Promise.all(files.map((u) => fetch(u)));
+  if (!tr.ok || !fr.ok || !rr.ok) throw new Error('Zone asset fetch failed');
+  const [tb, fb, rj] = await Promise.all([tr.arrayBuffer(), fr.arrayBuffer(), rr.json()]);
+  const pack = { terr: new Uint8Array(tb), focus: new Uint8Array(fb), radar: rj };
+  zoneCache.set(zoneId, pack);
+  zoneRadars.set(zoneId, rj);
+  return pack;
+}
+
+async function switchZone(zoneId, targetX = null, targetZ = null, targetYaw = null) {
+  if (!engine) return;
+  const zid = zoneId === 1 ? 1 : 0;
+  try {
+    if (zid !== currentZoneId) {
+      const pack = await fetchZoneAssets(zid);
+      currentZoneId = zid;
+      DISTRICT_META = ZONE_DISTRICTS_META[zid].map((d) => ({ ...d }));
+      radarData = pack.radar;
+      engine.load_zone(zid, pack.terr, pack.focus);
+      updateZonePillUI();
+      populateMapSidebar();
+    }
+    if (mapModal && mapModal.open) mapModal.close();
+    enterDriveMode();
+    if (targetX !== null && targetZ !== null) {
+      engine.teleport_to_xz(targetX, targetZ, targetYaw ?? (zid === 1 ? -0.262 : 3.307));
+    } else if (zid === currentZoneId) {
+      engine.teleport_to_district(0);
+    }
+    const zname = zid === 1 ? 'RVS Academy · Dimna Rd, Mango' : 'DAV Bistupur · Contractors Area';
+    showToast(`Now driving: ${zname}`);
+    scheduleMapRender();
+  } catch (err) {
+    console.error(err);
+    showToast('Could not load district assets');
+  }
+}
+
+function getZoneForCoords(x, z) {
+  const zones = (cityMapData && cityMapData.zones) || [];
+  for (const zn of zones) {
+    const [x0, x1, z0, z1] = zn.bounds;
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return zn;
+  }
+  return null;
+}
+
+function showPlaceInfo(place) {
+  selectedPlace = place;
+  if (!mapInfoCard || !place) {
+    if (mapInfoCard) mapInfoCard.hidden = true;
+    return;
+  }
+  const [lat, lon] = worldToLatLon(place.x, place.z);
+  const dist = Math.hypot(place.x - lastCarX, place.z - lastCarZ);
+  const insideZone = place.zone !== undefined ? place.zone : getZoneForCoords(place.x, place.z)?.id ?? null;
+
+  mapInfoBadge.textContent = insideZone !== null ? `PLAYABLE · ${insideZone === 1 ? 'RVS ZONE' : 'DAV ZONE'}` : (place.cat || 'PLACE').toUpperCase();
+  mapInfoBadge.style.color = place.accent || (insideZone === 1 ? '#fdba74' : '#67e8f9');
+  mapInfoTitle.textContent = place.name;
+  mapInfoDesc.textContent = place.desc || (insideZone !== null ? 'Inside a 100%-solid 1.1 km playable district — click Drive Here to jump straight onto this spot.' : 'Reference landmark on the full Jamshedpur map. Set a GPS marker or click a playable school zone to drive.');
+  mapInfoMeta.textContent = `${lat.toFixed(5)}°N, ${lon.toFixed(5)}°E · ${fmtDist(dist)} from car`;
+
+  if (insideZone !== null) {
+    mapInfoDrive.hidden = false;
+    mapInfoDrive.textContent = insideZone !== currentZoneId ? `Load ${insideZone === 1 ? 'RVS' : 'DAV'} & Drive` : 'Drive Here';
+  } else {
+    mapInfoDrive.hidden = true;
+  }
+  mapInfoCard.hidden = false;
+  scheduleMapRender();
+}
+
+function getPoiColor(cat) {
+  return ({
+    school: '#fbbf24',
+    college: '#f59e0b',
+    hospital: '#ef4444',
+    mall: '#a855f7',
+    stadium: '#10b981',
+    station: '#38bdf8',
+    market: '#fb923c',
+    playable: '#22d3ee',
+  })[cat] || '#94a3b8';
+}
+
+function populateMapSidebar() {
+  const q = mapSearchQuery.trim().toLowerCase();
+  const matches = (txt) => !q || String(txt || '').toLowerCase().includes(q);
+
+  if (mapZonesEl) {
+    const zones = (cityMapData && cityMapData.zones) || [];
+    const list = zones.filter((z) => matches(z.name) || matches(z.subtitle) || matches(z.desc));
+    mapZonesEl.innerHTML = list.map((z) => `
+      <button type="button" class="map-chip" data-pick-zone="${z.id}" style="--chip-accent:${esc(z.accent)}">
+        <span class="map-chip-dot"></span>
+        <span><strong>${esc(z.name)}</strong>${z.id === currentZoneId ? ' · Active' : ''}<br><small style="opacity:.7">${esc(z.subtitle)}</small></span>
+      </button>
+    `).join('') || '<span style="font-size:.74rem;color:#64748b">No zone match</span>';
+    mapZonesEl.querySelectorAll('[data-pick-zone]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const z = zones.find((zz) => zz.id === Number(btn.dataset.pickZone));
+        if (!z) return;
+        panMapTo(z.center[0], z.center[1], 0.42);
+        showPlaceInfo({
+          name: z.name,
+          cat: 'playable',
+          zone: z.id,
+          x: z.spawn[0],
+          z: z.spawn[1],
+          yaw: z.spawn[2],
+          desc: z.desc,
+          accent: z.accent,
+        });
+      });
+    });
+  }
+
+  if (mapDistrictsEl) {
+    const list = DISTRICT_META.filter((d) => matches(d.area) || matches(d.title) || matches(d.kicker));
+    mapDistrictsEl.innerHTML = list.map((d) => `
+      <button type="button" class="map-chip" data-map-dist="${d.id}" style="--chip-accent:${esc(d.accent)}">
+        <span class="map-chip-dot"></span>
+        <span><strong>${esc(d.area)}</strong> · ${esc(d.title)}</span>
+      </button>
+    `).join('');
+    mapDistrictsEl.querySelectorAll('[data-map-dist]').forEach((btn) => {
+      btn.addEventListener('click', () => driveToDistrict(Number(btn.dataset.mapDist)));
+    });
+  }
+
+  if (mapAreasEl) {
+    const anchors = (cityMapData && cityMapData.anchors) || [];
+    const rLabels = q ? ((cityMapData && cityMapData.roadLabels) || []).filter((r) => matches(r.name)).slice(0, 8) : [];
+    const aList = anchors.filter((a) => matches(a.name));
+    mapAreasEl.innerHTML = [
+      ...aList.map((a) => `<button type="button" class="map-chip" data-pick-area="${esc(a.name)}" data-px="${a.x}" data-pz="${a.z}"><span>${esc(a.name)}</span></button>`),
+      ...rLabels.map((r) => `<button type="button" class="map-chip" data-pick-area="${esc(r.name)}" data-px="${r.x}" data-pz="${r.z}" style="--chip-accent:#64748b"><span class="map-chip-dot"></span><span>${esc(r.name)}</span></button>`),
+    ].join('');
+    mapAreasEl.querySelectorAll('[data-pick-area]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const px = Number(btn.dataset.px);
+        const pz = Number(btn.dataset.pz);
+        panMapTo(px, pz, Math.max(mapView.ppm, 0.35));
+        showPlaceInfo({ name: btn.dataset.pickArea, cat: 'area', x: px, z: pz });
+      });
+    });
+  }
+
+  if (mapPoisEl) {
+    const pois = ((cityMapData && cityMapData.pois) || []).filter((p) => {
+      if (!matches(p.name) && !matches(p.cat)) return false;
+      if (mapFilter === 'all' || mapFilter === 'park') return true;
+      if (mapFilter === 'playable') return p.zone !== undefined;
+      return p.cat === mapFilter;
+    });
+    mapPoisEl.innerHTML = pois.slice(0, q ? 40 : 24).map((p, i) => `
+      <button type="button" class="map-chip" data-pick-poi="${i}" style="--chip-accent:${getPoiColor(p.cat)}">
+        <span class="map-chip-dot"></span>
+        <span>${esc(p.name)}</span>
+      </button>
+    `).join('');
+    mapPoisEl.querySelectorAll('[data-pick-poi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = pois[Number(btn.dataset.pickPoi)];
+        if (!p) return;
+        panMapTo(p.x, p.z, Math.max(mapView.ppm, 0.55));
+        showPlaceInfo({ ...p, accent: getPoiColor(p.cat) });
+      });
+    });
+  }
+}
+
+function pumpChunkStream() {}
+
+function updateScaleBar() {
+  if (!mapScaleLine || !mapScaleLabel || !fullMap) return;
+  const dpr = fullMap.width / Math.max(1, fullMap.getBoundingClientRect().width);
+  const targetPxCss = 84;
+  const targetMeters = targetPxCss * dpr / Math.max(1e-4, mapView.ppm);
+  const steps = [25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+  let chosen = steps[steps.length - 1];
+  for (const s of steps) {
+    if (s >= targetMeters * 0.65) { chosen = s; break; }
+  }
+  const barCss = Math.round((chosen * mapView.ppm) / dpr);
+  mapScaleLine.style.width = `${Math.max(28, Math.min(130, barCss))}px`;
+  mapScaleLabel.textContent = chosen >= 1000 ? `${chosen / 1000} km` : `${chosen} m`;
+}
+
+function renderFullMap() {
+  if (!fmCtx || !fullMap) return;
+  sizeFullMapCanvas();
+  const cw = fullMap.width;
+  const ch = fullMap.height;
+  const ctx = fmCtx;
+  const { cx, cz, ppm } = mapView;
+  const sx = (x) => cw * 0.5 + (x - cx) * ppm;
+  const sy = (z) => ch * 0.5 + (z - cz) * ppm;
+  const viewMinX = cx - cw * 0.55 / ppm;
+  const viewMaxX = cx + cw * 0.55 / ppm;
+  const viewMinZ = cz - ch * 0.55 / ppm;
+  const viewMaxZ = cz + ch * 0.55 / ppm;
+  const relZoom = ppm / Math.max(1e-4, mapView.minPpm);
+
+  // Dark Google Maps-inspired obsidian slate canvas
+  ctx.fillStyle = '#0c1622';
   ctx.fillRect(0, 0, cw, ch);
 
-  // Subtle 1 km grid lines
-  ctx.strokeStyle = 'rgba(148,163,184,0.06)';
+  if (!cityMapData) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 15px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Loading interactive Jamshedpur map…', cw / 2, ch / 2);
+    return;
+  }
+
+  // Adaptive metric coordinate grid
+  const gridStep = relZoom > 8 ? 250 : relZoom > 3 ? 500 : 1000;
+  ctx.strokeStyle = 'rgba(148,163,184,0.05)';
   ctx.lineWidth = 1;
-  for (let gx = -6000; gx <= 6000; gx += 1000) {
+  ctx.beginPath();
+  for (let gx = Math.floor(viewMinX / gridStep) * gridStep; gx <= viewMaxX; gx += gridStep) {
     const px = sx(gx);
-    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, ch); ctx.stroke();
+    ctx.moveTo(px, 0); ctx.lineTo(px, ch);
   }
-  for (let gz = -7000; gz <= 6000; gz += 1000) {
+  for (let gz = Math.floor(viewMinZ / gridStep) * gridStep; gz <= viewMaxZ; gz += gridStep) {
     const py = sy(gz);
-    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(cw, py); ctx.stroke();
+    ctx.moveTo(0, py); ctx.lineTo(cw, py);
   }
+  ctx.stroke();
 
-  // Grass, parks, pitches & forest turf
-  ctx.fillStyle = '#183d25';
-  for (const poly of radarData.grass || radarData.parks || []) {
-    if (!poly || poly.length < 3) continue;
+  // Parks & lush green belts
+  ctx.fillStyle = '#173828';
+  for (const poly of cityMapData.parks || []) {
+    if (poly.length < 3) continue;
     ctx.beginPath();
     ctx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
     for (let i = 1; i < poly.length; i++) ctx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
@@ -1094,41 +1356,98 @@ function buildFullMapBase(cw, ch) {
     ctx.fill();
   }
 
-  // Water (Kharkai River edge + G Town Club swimming pool)
-  ctx.fillStyle = '#14628c';
-  for (const poly of radarData.water || []) {
-    if (!poly || poly.length < 3) continue;
+  // Lakes & reservoirs (Dimna Lake!)
+  ctx.fillStyle = '#165273';
+  for (const w of cityMapData.waters || []) {
+    if (w[0] !== 1) continue;
+    const pts = w[2];
+    if (!pts || pts.length < 3) continue;
     ctx.beginPath();
-    ctx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
-    for (let i = 1; i < poly.length; i++) ctx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
     ctx.closePath();
     ctx.fill();
   }
 
-  // Exact road-cleared building footprints
-  ctx.fillStyle = 'rgba(148,163,184,0.22)';
-  for (const b of radarData.buildings || []) {
-    ctx.fillRect(sx(b[0] - b[2] * 0.5), sy(b[1] - b[3] * 0.5), Math.max(1.2, b[2] * scale), Math.max(1.2, b[3] * scale));
-  }
-
-  // Exact OSM streets & roads (`[cls, pts]`)
+  // Rivers (Subarnarekha & Kharkai)
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const clsStyle = [
-    ['#cbd5e1', 4.5],
-    ['#94a3b8', 3.6],
-    ['#75879d', 2.8],
-    ['#52657c', 2.0],
-    ['#3c4d63', 1.4],
-  ];
-  for (let c = 4; c >= 0; c--) {
-    const [col, lw] = clsStyle[c];
-    ctx.strokeStyle = col;
-    ctx.lineWidth = lw;
+  ctx.strokeStyle = '#1b648a';
+  for (const w of cityMapData.waters || []) {
+    if (w[0] !== 0) continue;
+    const pts = w[2];
+    if (!pts || pts.length < 2) continue;
+    ctx.lineWidth = Math.max(1.5, w[1] * 2.1 * ppm);
     ctx.beginPath();
-    for (const r of radarData.roads || []) {
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+    ctx.stroke();
+  }
+
+  // Playable 1.1km zone highlights (DAV Bistupur & RVS Academy)
+  for (const zn of cityMapData.zones || []) {
+    const [x0, x1, z0, z1] = zn.bounds;
+    const rx = sx(x0), ry = sy(z0), rw = (x1 - x0) * ppm, rh = (z1 - z0) * ppm;
+    ctx.fillStyle = zn.id === 1 ? 'rgba(249,115,22,0.09)' : 'rgba(34,211,238,0.09)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.save();
+    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = zn.accent;
+    ctx.lineWidth = zn.id === currentZoneId ? 2.6 : 1.6;
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.restore();
+  }
+
+  // Local residential streets (visible once zoomed in past 2.2x!)
+  if (cityLocalGrid && relZoom > 2.2) {
+    const gx0 = Math.floor(viewMinX / CITY_CELL);
+    const gx1 = Math.floor(viewMaxX / CITY_CELL);
+    const gz0 = Math.floor(viewMinZ / CITY_CELL);
+    const gz1 = Math.floor(viewMaxZ / CITY_CELL);
+    ctx.strokeStyle = relZoom > 6 ? 'rgba(148,163,184,0.34)' : 'rgba(100,116,139,0.22)';
+    ctx.lineWidth = Math.max(0.7, Math.min(4.0, 4.2 * ppm));
+    ctx.beginPath();
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const list = cityLocalGrid.get(`${gx},${gz}`);
+        if (!list) continue;
+        for (const pts of list) {
+          ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+          for (let j = 1; j < pts.length; j++) ctx.lineTo(sx(pts[j][0]), sy(pts[j][1]));
+        }
+      }
+    }
+    ctx.stroke();
+  }
+
+  // Exact building footprints inside playable zones at street zoom!
+  if (relZoom > 4.2) {
+    for (const zr of zoneRadars.values()) {
+      const [bx0, bx1, bz0, bz1] = zr.bounds || [];
+      if (bx1 < viewMinX || bx0 > viewMaxX || bz1 < viewMinZ || bz0 > viewMaxZ) continue;
+      ctx.fillStyle = 'rgba(203,213,225,0.22)';
+      for (const b of zr.buildings || []) {
+        if (b[0] < viewMinX - 40 || b[0] > viewMaxX + 40 || b[1] < viewMinZ - 40 || b[1] > viewMaxZ + 40) continue;
+        ctx.fillRect(sx(b[0] - b[2] * 0.5), sy(b[1] - b[3] * 0.5), Math.max(1.2, b[2] * ppm), Math.max(1.2, b[3] * ppm));
+      }
+    }
+  }
+
+  // Arterial Jamshedpur highways & main roads
+  const clsStyle = [
+    ['#d6dde6', 2.8, 12], // trunk / NH
+    ['#94a3b8', 2.1, 9.5], // primary
+    ['#6c7f96', 1.4, 7.5], // secondary
+    ['#4f637a', 1.0, 6.0], // tertiary
+  ];
+  for (let c = 3; c >= 0; c--) {
+    const [col, baseW, roadM] = clsStyle[c];
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(baseW, roadM * ppm);
+    ctx.beginPath();
+    for (const r of cityMapData.roads || []) {
       if (r[0] !== c) continue;
-      const pts = r[1];
+      const pts = r[2];
       if (!pts || pts.length < 2) continue;
       ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
       for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
@@ -1136,178 +1455,425 @@ function buildFullMapBase(cw, ch) {
     ctx.stroke();
   }
 
-  // Bistupur landmarks & street anchors
-  ctx.font = '600 11px "Space Grotesk", system-ui, sans-serif';
+  // Bridge accents (Mango Bridge, Adityapur Toll Bridge)
+  ctx.strokeStyle = 'rgba(249,115,22,0.72)';
+  ctx.lineWidth = Math.max(2.6, 11 * ppm);
+  ctx.beginPath();
+  for (const r of cityMapData.roads || []) {
+    if ((r[1] & 1) === 0) continue;
+    const pts = r[2];
+    if (!pts || pts.length < 2) continue;
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+  }
+  ctx.stroke();
+
+  // Dimna Dam wall
+  ctx.fillStyle = '#d4cbb8';
+  for (const dm of cityMapData.dams || []) {
+    if (dm.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx(dm[0][0]), sy(dm[0][1]));
+    for (let i = 1; i < dm.length; i++) ctx.lineTo(sx(dm[i][0]), sy(dm[i][1]));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Screen-space bounding-box collision table so labels never pile on top of each other
+  const placedLabels = [];
+  const tryReserveLabel = (cx, cy, w, h, padX = 5, padY = 3) => {
+    const x0 = cx - w * 0.5 - padX;
+    const x1 = cx + w * 0.5 + padX;
+    const y0 = cy - h * 0.5 - padY;
+    const y1 = cy + h * 0.5 + padY;
+    for (const r of placedLabels) {
+      if (x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) return false;
+    }
+    placedLabels.push([x0, y0, x1, y1]);
+    return true;
+  };
+  const qLower = mapSearchQuery.trim().toLowerCase();
+
+  // Always draw POI marker dots first (underneath text labels)
+  const visiblePois = [];
+  for (const p of cityMapData.pois || []) {
+    if (p.x < viewMinX - 30 || p.x > viewMaxX + 30 || p.z < viewMinZ - 30 || p.z > viewMaxZ + 30) continue;
+    if (mapFilter !== 'all' && mapFilter !== 'park') {
+      if (mapFilter === 'playable' && p.zone === undefined) continue;
+      if (mapFilter !== 'playable' && p.cat !== mapFilter) continue;
+    }
+    const px = sx(p.x), py = sy(p.z);
+    const isHero = p.zone !== undefined;
+    const rad = isHero ? 6.5 : relZoom > 3.5 ? 4.5 : 3.2;
+    ctx.fillStyle = getPoiColor(p.cat);
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#071019';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    visiblePois.push(p);
+  }
+
+  // Priority 1: Highlighted playable zone pill badges (always shown, clamped inside canvas)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const a of radarData.anchors || []) {
-    const px = sx(a.x);
-    const py = sy(a.z);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(7,17,27,0.92)';
-    ctx.strokeText(a.name, px, py - 10);
-    ctx.fillStyle = 'rgba(226,232,240,0.92)';
-    ctx.fillText(a.name, px, py - 10);
+  for (const zn of cityMapData.zones || []) {
+    const rawPx = sx(zn.center[0]);
+    const rawPy = sy(zn.bounds[2]);
+    const label = zn.id === currentZoneId ? `★ ${zn.name} (ACTIVE)` : `★ ${zn.name} (PLAYABLE)`;
+    ctx.font = '700 11px "Space Grotesk", system-ui, sans-serif';
+    const tw = ctx.measureText(label).width + 14;
+    const th = 20;
+    const bx = relZoom <= 2.2
+      ? Math.max(tw * 0.5 + 8, Math.min(cw - tw * 0.5 - 8, rawPx))
+      : rawPx;
+    const by = relZoom <= 2.2
+      ? Math.max(th * 0.5 + 8, Math.min(ch - th * 0.5 - 8, rawPy - 14))
+      : rawPy - 14;
+    if (bx + tw * 0.5 < 0 || bx - tw * 0.5 > cw || by + th * 0.5 < 0 || by - th * 0.5 > ch) continue;
+    ctx.fillStyle = zn.id === 1 ? 'rgba(249,115,22,0.94)' : 'rgba(34,211,238,0.94)';
+    ctx.beginPath();
+    ctx.roundRect(bx - tw * 0.5, by - th * 0.5, tw, th, 6);
+    ctx.fill();
+    ctx.fillStyle = '#061018';
+    ctx.fillText(label, bx, by);
+    tryReserveLabel(bx, by, tw, th, 6, 4);
   }
 
-  fullMapBase = off;
-}
-
-function populateMapSidebar() {
-  if (mapDistrictsEl) {
-    mapDistrictsEl.innerHTML = DISTRICT_META.map(
-      (d) =>
-        `<button type="button" class="map-chip" data-map-dist="${d.id}" style="--chip-accent:${esc(d.accent)}">
-          <span class="map-chip-dot"></span>
-          <span><strong>${esc(d.area)}</strong> · ${esc(d.title)}</span>
-        </button>`
-    ).join('');
-    mapDistrictsEl.querySelectorAll('[data-map-dist]').forEach((btn) => {
-      btn.addEventListener('click', () => driveToDistrict(Number(btn.dataset.mapDist)));
-    });
-  }
-  if (mapAreasEl && radarData) {
-    mapAreasEl.innerHTML = (radarData.anchors || [])
-      .map(
-        (a, i) =>
-          `<button type="button" class="map-chip" data-map-anchor="${i}">
-            <span>${esc(a.name)}</span>
-          </button>`
-      )
-      .join('');
-    mapAreasEl.querySelectorAll('[data-map-anchor]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const a = radarData.anchors[Number(btn.dataset.mapAnchor)];
-        if (!a) return;
-        if (mapModal && mapModal.open) mapModal.close();
-        enterDriveMode();
-        if (engine) engine.teleport_to_xz(a.x, a.z, a.yaw || 0);
-        showToast(`Teleported to ${a.name}`);
-      });
-    });
-  }
-  if (mapPoisEl) {
-    mapPoisEl.innerHTML = '';
-  }
-}
-
-function pumpChunkStream() {}
-
-function renderFullMap() {
-  if (!fmCtx || !fullMap) return;
-  const cw = fullMap.width;
-  const ch = fullMap.height;
-  fmCtx.clearRect(0, 0, cw, ch);
-  if (fullMapBase) {
-    fmCtx.drawImage(fullMapBase, 0, 0);
-  } else {
-    fmCtx.fillStyle = '#07111b';
-    fmCtx.fillRect(0, 0, cw, ch);
-    fmCtx.fillStyle = '#94a3b8';
-    fmCtx.font = '500 14px system-ui, sans-serif';
-    fmCtx.textAlign = 'center';
-    fmCtx.fillText('Loading Jamshedpur map data...', cw / 2, ch / 2);
-    return;
+  // Priority 2: Neighborhood area labels (skip duplicate DAV/RVS sub-anchors at low zoom)
+  const REDUNDANT_ZONE_ANCHORS = new Set(['DAV Bistupur', 'DAV Heritage', 'RVS Academy', 'RVS Courtyard']);
+  if (mapFilter === 'all' || mapFilter === 'park' || mapFilter === 'playable') {
+    ctx.font = '700 11.5px "Space Grotesk", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const a of cityMapData.anchors || []) {
+      if (a.x < viewMinX || a.x > viewMaxX || a.z < viewMinZ || a.z > viewMaxZ) continue;
+      if (mapFilter === 'playable' && !a.name.includes('DAV') && !a.name.includes('RVS')) continue;
+      if (relZoom < 3.5 && REDUNDANT_ZONE_ANCHORS.has(a.name)) continue;
+      const px = sx(a.x);
+      const py = sy(a.z) - 10;
+      const tw = ctx.measureText(a.name).width;
+      if (!tryReserveLabel(px, py, tw, 13, 6, 4)) continue;
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(6,12,20,0.90)';
+      ctx.strokeText(a.name, px, py);
+      ctx.fillStyle = 'rgba(241,245,249,0.94)';
+      ctx.fillText(a.name, px, py);
+    }
   }
 
-  const { scale, ox, oy } = fullMapProj;
-  const sx = (x) => ox + x * scale;
-  const sy = (z) => oy + z * scale;
+  // Priority 3: POI labels (hero POIs first, then matching search / zoomed-in POIs)
+  visiblePois.sort((a, b) => (b.zone !== undefined ? 1 : 0) - (a.zone !== undefined ? 1 : 0));
+  for (const p of visiblePois) {
+    const isHero = p.zone !== undefined;
+    const isMatch = qLower && p.name.toLowerCase().includes(qLower);
+    if (!isMatch && !(isHero && relZoom >= 3.2) && !(relZoom > 4.2)) continue;
+    const px = sx(p.x);
+    const py = sy(p.z) - (isHero ? 15 : 11);
+    ctx.font = isHero ? '700 12px "Space Grotesk", system-ui, sans-serif' : '500 10.5px system-ui, sans-serif';
+    const tw = ctx.measureText(p.name).width;
+    if (!tryReserveLabel(px, py, tw, isHero ? 14 : 12, 5, 3)) continue;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(6,12,20,0.92)';
+    ctx.strokeText(p.name, px, py);
+    ctx.fillStyle = isHero ? '#f8fafc' : '#e2e8f0';
+    ctx.fillText(p.name, px, py);
+  }
+
+  // Priority 4: Road name labels at medium/high zoom
+  if (relZoom > 2.8) {
+    ctx.font = '600 10.5px "Space Grotesk", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const rl of cityMapData.roadLabels || []) {
+      if (rl.x < viewMinX || rl.x > viewMaxX || rl.z < viewMinZ || rl.z > viewMaxZ) continue;
+      if (!rl.major && relZoom < 5.5) continue;
+      const px = sx(rl.x), py = sy(rl.z);
+      const tw = ctx.measureText(rl.name).width;
+      if (!tryReserveLabel(px, py, tw, 12, 5, 3)) continue;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(7,14,22,0.92)';
+      ctx.strokeText(rl.name, px, py);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(rl.name, px, py);
+    }
+  }
 
   // GPS route dashed line + target beacon
   if (lastGps) {
-    fmCtx.save();
-    fmCtx.setLineDash([7, 6]);
-    fmCtx.strokeStyle = 'rgba(34,211,238,0.82)';
-    fmCtx.lineWidth = 2.2;
-    fmCtx.beginPath();
-    fmCtx.moveTo(sx(lastCarX), sy(lastCarZ));
-    fmCtx.lineTo(sx(lastGps.x), sy(lastGps.z));
-    fmCtx.stroke();
-    fmCtx.restore();
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = 'rgba(34,211,238,0.90)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(sx(lastCarX), sy(lastCarZ));
+    ctx.lineTo(sx(lastGps.x), sy(lastGps.z));
+    ctx.stroke();
+    ctx.restore();
 
-    fmCtx.strokeStyle = '#22d3ee';
-    fmCtx.lineWidth = 2.5;
-    fmCtx.beginPath();
-    fmCtx.arc(sx(lastGps.x), sy(lastGps.z), 10, 0, Math.PI * 2);
-    fmCtx.stroke();
-    fmCtx.fillStyle = 'rgba(34,211,238,0.22)';
-    fmCtx.fill();
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sx(lastGps.x), sy(lastGps.z), 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(34,211,238,0.22)';
+    ctx.fill();
   }
 
-  // 6 Portfolio district pins
-  for (const d of DISTRICT_META) {
-    const px = sx(d.px);
-    const py = sy(d.pz);
-    fmCtx.fillStyle = d.accent;
-    fmCtx.beginPath();
-    fmCtx.arc(px, py, 6.2, 0, Math.PI * 2);
-    fmCtx.fill();
-    fmCtx.strokeStyle = '#07111b';
-    fmCtx.lineWidth = 2;
-    fmCtx.stroke();
+  // Selected place target ring
+  if (selectedPlace) {
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sx(selectedPlace.x), sy(selectedPlace.z), 11, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
-  // Player chevron
-  fmCtx.save();
-  fmCtx.translate(sx(lastCarX), sy(lastCarZ));
-  fmCtx.rotate(-lastCarYaw);
-  fmCtx.fillStyle = '#ffffff';
-  fmCtx.strokeStyle = '#07111b';
-  fmCtx.lineWidth = 2;
-  fmCtx.beginPath();
-  fmCtx.moveTo(0, -10);
-  fmCtx.lineTo(7, 7);
-  fmCtx.lineTo(0, 3.5);
-  fmCtx.lineTo(-7, 7);
-  fmCtx.closePath();
-  fmCtx.fill();
-  fmCtx.stroke();
-  fmCtx.restore();
+  // Player live car arrow
+  ctx.save();
+  ctx.translate(sx(lastCarX), sy(lastCarZ));
+  ctx.rotate(-lastCarYaw);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#071019';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, -11);
+  ctx.lineTo(8, 8);
+  ctx.lineTo(0, 4);
+  ctx.lineTo(-8, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  updateScaleBar();
 }
 
 function openMapModal() {
   if (!mapModal) return;
   if (!mapModal.open) mapModal.showModal();
-  renderFullMap();
+  sizeFullMapCanvas();
+  if (mapView.ppm <= mapView.minPpm * 1.05 || !Number.isFinite(mapView.ppm)) {
+    fitMapToCity();
+  }
+  updateZonePillUI();
+  populateMapSidebar();
+  scheduleMapRender();
 }
 
 const minimapOpenBtn = document.getElementById('minimap-open');
-if (minimapOpenBtn) {
-  minimapOpenBtn.addEventListener('click', () => openMapModal());
-}
-if (mapClose) {
-  mapClose.addEventListener('click', () => mapModal.close());
-}
-if (mapModal) {
-  mapModal.addEventListener('click', (e) => {
-    if (e.target === mapModal) mapModal.close();
+if (minimapOpenBtn) minimapOpenBtn.addEventListener('click', () => openMapModal());
+if (mapClose) mapClose.addEventListener('click', () => mapModal.close());
+if (mapModal) mapModal.addEventListener('click', (e) => { if (e.target === mapModal) mapModal.close(); });
+if (btnZoneDav) btnZoneDav.addEventListener('click', () => switchZone(0));
+if (btnZoneRvs) btnZoneRvs.addEventListener('click', () => switchZone(1));
+if (mapInfoClose) mapInfoClose.addEventListener('click', () => showPlaceInfo(null));
+
+if (mapInfoDrive) {
+  mapInfoDrive.addEventListener('click', () => {
+    if (!selectedPlace) return;
+    const z = selectedPlace.zone !== undefined ? selectedPlace.zone : getZoneForCoords(selectedPlace.x, selectedPlace.z)?.id;
+    if (z === undefined || z === null) return;
+    switchZone(z, selectedPlace.x, selectedPlace.z, selectedPlace.yaw);
   });
 }
-if (fullMap) {
-  fullMap.addEventListener('click', (e) => {
-    if (!radarData) return;
-    const rect = fullMap.getBoundingClientRect();
-    const cx = ((e.clientX - rect.left) / rect.width) * fullMap.width;
-    const cy = ((e.clientY - rect.top) / rect.height) * fullMap.height;
-    const { scale, ox, oy, minX, maxX, minZ, maxZ } = fullMapProj;
-    const wx = Math.max(minX, Math.min(maxX, (cx - ox) / scale));
-    const wz = Math.max(minZ, Math.min(maxZ, (cy - oy) / scale));
+if (mapInfoGps) {
+  mapInfoGps.addEventListener('click', () => {
+    if (!selectedPlace) return;
+    lastGps = { x: selectedPlace.x, z: selectedPlace.z };
+    if (engine) engine.set_gps_target(selectedPlace.x, selectedPlace.z);
+    scheduleMapRender();
+    showToast(`GPS set · ${selectedPlace.name} (${fmtDist(Math.hypot(selectedPlace.x - lastCarX, selectedPlace.z - lastCarZ))})`);
+  });
+}
+if (mapInfoZoom) {
+  mapInfoZoom.addEventListener('click', () => {
+    if (!selectedPlace) return;
+    panMapTo(selectedPlace.x, selectedPlace.z, Math.max(mapView.ppm * 2.2, 0.9));
+  });
+}
 
-    if (e.shiftKey) {
-      if (mapModal && mapModal.open) mapModal.close();
-      enterDriveMode();
-      if (engine) engine.teleport_to_xz(wx, wz, 0);
-      showToast(`Fast-traveled to ${zoneName(wx, wz, -1)}`);
+if (mapSearchEl) {
+  mapSearchEl.addEventListener('input', () => {
+    mapSearchQuery = mapSearchEl.value || '';
+    populateMapSidebar();
+    scheduleMapRender();
+  });
+}
+
+document.querySelectorAll('[data-map-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    mapFilter = btn.dataset.mapFilter || 'all';
+    document.querySelectorAll('[data-map-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    populateMapSidebar();
+    scheduleMapRender();
+  });
+});
+
+document.getElementById('map-zoom-in')?.addEventListener('click', () => {
+  if (!fullMap) return;
+  zoomMapAround(fullMap.width * 0.5, fullMap.height * 0.5, 1.55);
+});
+document.getElementById('map-zoom-out')?.addEventListener('click', () => {
+  if (!fullMap) return;
+  zoomMapAround(fullMap.width * 0.5, fullMap.height * 0.5, 1 / 1.55);
+});
+document.getElementById('map-locate')?.addEventListener('click', () => {
+  panMapTo(lastCarX, lastCarZ, Math.max(mapView.ppm, 0.72));
+});
+document.getElementById('map-fit')?.addEventListener('click', () => fitMapToCity());
+
+if (fullMap) {
+  const toCanvasXY = (clientX, clientY) => {
+    const rect = fullMap.getBoundingClientRect();
+    return [
+      ((clientX - rect.left) / Math.max(1, rect.width)) * fullMap.width,
+      ((clientY - rect.top) / Math.max(1, rect.height)) * fullMap.height,
+    ];
+  };
+
+  fullMap.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const [mx, my] = toCanvasXY(e.clientX, e.clientY);
+    const factor = e.deltaY < 0 ? 1.24 : 1 / 1.24;
+    zoomMapAround(mx, my, factor);
+  }, { passive: false });
+
+  fullMap.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    mapDrag = { x: e.clientX, y: e.clientY, cx: mapView.cx, cz: mapView.cz, moved: 0 };
+    fullMap.classList.add('dragging');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!mapDrag || !fullMap) return;
+    const dxCss = e.clientX - mapDrag.x;
+    const dyCss = e.clientY - mapDrag.y;
+    mapDrag.moved = Math.max(mapDrag.moved, Math.hypot(dxCss, dyCss));
+    const scaleCss = fullMap.width / Math.max(1, fullMap.getBoundingClientRect().width);
+    mapView.cx = mapDrag.cx - (dxCss * scaleCss) / mapView.ppm;
+    mapView.cz = mapDrag.cz - (dyCss * scaleCss) / mapView.ppm;
+    clampMapView();
+    scheduleMapRender();
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (!mapDrag || !fullMap) return;
+    const wasClick = mapDrag.moved < 5;
+    mapDrag = null;
+    fullMap.classList.remove('dragging');
+    if (wasClick) handleMapTap(e.clientX, e.clientY);
+  });
+
+  fullMap.addEventListener('dblclick', (e) => {
+    const [mx, my] = toCanvasXY(e.clientX, e.clientY);
+    zoomMapAround(mx, my, 1.85);
+  });
+
+  // Mobile touch drag + two-finger pinch zoom!
+  fullMap.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      mapDrag = { x: t.clientX, y: t.clientY, cx: mapView.cx, cz: mapView.cz, moved: 0 };
+      mapPinch = null;
+    } else if (e.touches.length === 2) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      mapPinch = {
+        dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+        ppm: mapView.ppm,
+        midX: (a.clientX + b.clientX) * 0.5,
+        midY: (a.clientY + b.clientY) * 0.5,
+      };
+      mapDrag = null;
+    }
+  }, { passive: true });
+
+  fullMap.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1 && mapDrag) {
+      e.preventDefault();
+      const t = e.touches[0];
+      const dxCss = t.clientX - mapDrag.x;
+      const dyCss = t.clientY - mapDrag.y;
+      mapDrag.moved = Math.max(mapDrag.moved, Math.hypot(dxCss, dyCss));
+      const scaleCss = fullMap.width / Math.max(1, fullMap.getBoundingClientRect().width);
+      mapView.cx = mapDrag.cx - (dxCss * scaleCss) / mapView.ppm;
+      mapView.cz = mapDrag.cz - (dyCss * scaleCss) / mapView.ppm;
+      clampMapView();
+      scheduleMapRender();
+    } else if (e.touches.length === 2 && mapPinch) {
+      e.preventDefault();
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const d = Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+      const [mx, my] = toCanvasXY((a.clientX + b.clientX) * 0.5, (a.clientY + b.clientY) * 0.5);
+      const nextPpm = Math.max(mapView.minPpm, Math.min(mapView.maxPpm, mapPinch.ppm * (d / mapPinch.dist)));
+      zoomMapAround(mx, my, nextPpm / mapView.ppm);
+    }
+  }, { passive: false });
+
+  fullMap.addEventListener('touchend', (e) => {
+    if (mapDrag && mapDrag.moved < 8 && e.changedTouches.length === 1) {
+      handleMapTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    }
+    if (e.touches.length === 0) { mapDrag = null; mapPinch = null; }
+  });
+
+  function handleMapTap(clientX, clientY) {
+    if (!cityMapData) return;
+    const [mx, my] = toCanvasXY(clientX, clientY);
+    const wx = mapView.cx + (mx - fullMap.width * 0.5) / mapView.ppm;
+    const wz = mapView.cz + (my - fullMap.height * 0.5) / mapView.ppm;
+
+    // 1. Check POIs within 18px tap radius
+    let bestPoi = null, bestPx = 18;
+    for (const p of cityMapData.pois || []) {
+      const px = fullMap.width * 0.5 + (p.x - mapView.cx) * mapView.ppm;
+      const py = fullMap.height * 0.5 + (p.z - mapView.cz) * mapView.ppm;
+      const d = Math.hypot(px - mx, py - my);
+      if (d < bestPx) { bestPx = d; bestPoi = p; }
+    }
+    if (bestPoi) {
+      showPlaceInfo({ ...bestPoi, accent: getPoiColor(bestPoi.cat) });
       return;
     }
 
-    lastGps = { x: wx, z: wz };
-    if (engine) engine.set_gps_target(wx, wz);
-    renderFullMap();
-    const distKm = (Math.hypot(wx - lastCarX, wz - lastCarZ) / 1000).toFixed(1);
-    showToast(`GPS set · ${zoneName(wx, wz, -1)} (${distKm} km)`);
-  });
+    // 2. Check Playable Zones (DAV Bistupur & RVS Academy!)
+    const zn = getZoneForCoords(wx, wz);
+    if (zn) {
+      showPlaceInfo({
+        name: zn.name,
+        cat: 'playable',
+        zone: zn.id,
+        x: wx,
+        z: wz,
+        yaw: zn.spawn[2],
+        desc: zn.desc,
+        accent: zn.accent,
+      });
+      return;
+    }
+
+    // 3. Otherwise show clicked Jamshedpur location info + GPS option
+    showPlaceInfo({
+      name: nearestCityLabel(wx, wz),
+      cat: 'pin',
+      x: wx,
+      z: wz,
+      desc: 'Dropped map pin in Jamshedpur. Set GPS or click DAV Bistupur / RVS Academy to drive.',
+      accent: '#38bdf8',
+    });
+  }
+}
+
+function nearestCityLabel(wx, wz) {
+  let bestName = 'Jamshedpur', bestD = Infinity;
+  for (const a of (cityMapData && cityMapData.anchors) || []) {
+    const d = Math.hypot(a.x - wx, a.z - wz);
+    if (d < bestD) { bestD = d; bestName = a.name; }
+  }
+  return bestName;
 }
 
 function renderMinimap(carX, carZ, carYaw, activeId, dyn, gps) {
@@ -1537,25 +2103,43 @@ async function boot() {
   try {
     bootFill.style.width = '24%';
     bootLabel.textContent = 'Loading WebAssembly & Bistupur terrain';
-    const [, terrRes, focusRes, radarRes] = await Promise.all([
-      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=20' }),
-      fetch('/terrain.bin?v=20'),
-      fetch('/focus.bin?v=20'),
-      fetch('/radar.json?v=20'),
+    const [, terrRes, focusRes, radarRes, cityRes] = await Promise.all([
+      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=22' }),
+      fetch('/terrain.bin?v=22'),
+      fetch('/focus.bin?v=22'),
+      fetch('/radar_dav.json?v=22'),
+      fetch('/city_map.json?v=22'),
     ]);
     if (!terrRes.ok) throw new Error(`terrain.bin HTTP ${terrRes.status}`);
     if (!focusRes.ok) throw new Error(`focus.bin HTTP ${focusRes.status}`);
-    if (!radarRes.ok) throw new Error(`radar.json HTTP ${radarRes.status}`);
+    if (!radarRes.ok) throw new Error(`radar_dav.json HTTP ${radarRes.status}`);
+    if (!cityRes.ok) throw new Error(`city_map.json HTTP ${cityRes.status}`);
 
     bootFill.style.width = '58%';
-    bootLabel.textContent = 'Decoding road-cleared buildings, roads & trees';
-    const [terrBuf, focusBuf, parsedRadar] = await Promise.all([
+    bootLabel.textContent = 'Decoding road-cleared buildings, roads & city map';
+    const [terrBuf, focusBuf, parsedRadar, parsedCity] = await Promise.all([
       terrRes.arrayBuffer(),
       focusRes.arrayBuffer(),
       radarRes.json(),
+      cityRes.json(),
     ]);
+    const terrU8 = new Uint8Array(terrBuf);
+    const focusU8 = new Uint8Array(focusBuf);
+    zoneCache.set(0, { terr: terrU8, focus: focusU8, radar: parsedRadar });
     radarData = parsedRadar;
     initRadarStructures(radarData);
+    initCityMapStructures(parsedCity);
+
+    // Silently prefetch RVS building footprints (41 KiB) so zoomed map shows both schools instantly
+    fetch('/radar_rvs.json?v=22')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rj) => {
+        if (rj && !zoneRadars.has(1)) {
+          zoneRadars.set(1, rj);
+          scheduleMapRender();
+        }
+      })
+      .catch(() => {});
 
     bootFill.style.width = '82%';
     bootLabel.textContent = 'Building DAV Bistupur & Contractors Area';
@@ -1564,8 +2148,8 @@ async function boot() {
     engine.set_reduced_motion(reduced);
     currentQuality = 2;
     engine.set_quality(currentQuality);
-    engine.load_terrain_data(new Uint8Array(terrBuf));
-    const focusTris = engine.load_focus_data(new Uint8Array(focusBuf));
+    engine.load_terrain_data(terrU8);
+    const focusTris = engine.load_focus_data(focusU8);
     console.info(`RITESH.CITY focus ready (${focusTris.toLocaleString()} district tris, ${engine.collider_count()} solid colliders)`);
 
     resizeCanvas();

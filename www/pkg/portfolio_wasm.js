@@ -9,6 +9,13 @@ export class GameEngine {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_gameengine_free(ptr, 0);
     }
+    /**
+     * @returns {number}
+     */
+    active_zone() {
+        const ret = wasm.gameengine_active_zone(this.__wbg_ptr);
+        return ret;
+    }
     clear_all_chunks() {
         wasm.gameengine_clear_all_chunks(this.__wbg_ptr);
     }
@@ -151,6 +158,32 @@ export class GameEngine {
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
+    }
+    /**
+     * Seamlessly swaps the active 1.1km high-detail solid district (0 = DAV Bistupur, 1 = RVS Academy).
+     * @param {number} zone_id
+     * @param {Uint8Array | number[]} terrain_bytes
+     * @param {Uint8Array | number[]} focus_bytes
+     * @returns {number}
+     */
+    load_zone(zone_id, terrain_bytes, focus_bytes) {
+        const val3 = +zone_id;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray8ToWasm0(terrain_bytes, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(focus_bytes, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.gameengine_load_zone(this.__wbg_ptr, val3, ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] >>> 0;
     }
     /**
      * @returns {number}

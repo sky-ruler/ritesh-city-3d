@@ -119,6 +119,99 @@ pub const DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
     },
 ];
 
+pub const RVS_DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
+    // 0: RVS Academy Dimna Rd Gate (Cyan #22D3EE) — dead-center on road asphalt facing gate arch (local 12.0, 53.8)
+    DistrictDef {
+        id: 0,
+        pad_x: 3022.7,
+        pad_z: -4326.9,
+        arch_x: 3025.6,
+        arch_z: -4337.7,
+        arch_yaw: -0.262,
+        spawn_x: 3022.65,
+        spawn_z: -4326.93,
+        spawn_yaw: -0.262,
+        accent: [0.13, 0.83, 0.94],
+    },
+    // 1: RVS Academy Courtyard (Warm Copper #D97736) — local (17.0, -27.0) fully on concrete slab facing RAN VIJAY SINGH ACADEMY sign
+    DistrictDef {
+        id: 1,
+        pad_x: 3048.4,
+        pad_z: -4403.7,
+        arch_x: 3048.4,
+        arch_z: -4403.7,
+        arch_yaw: 2.8796,
+        spawn_x: 3048.41,
+        spawn_z: -4403.68,
+        spawn_yaw: 2.8796,
+        accent: [0.85, 0.44, 0.16],
+    },
+    // 2: West Mango St (Emerald #10B981)
+    DistrictDef {
+        id: 2,
+        pad_x: 2836.7,
+        pad_z: -4380.7,
+        arch_x: 2836.7,
+        arch_z: -4380.7,
+        arch_yaw: -0.310,
+        spawn_x: 2836.74,
+        spawn_z: -4380.73,
+        spawn_yaw: -0.3096,
+        accent: [0.06, 0.73, 0.51],
+    },
+    // 3: East Mango St (Silver #CBD5E1)
+    DistrictDef {
+        id: 3,
+        pad_x: 3195.4,
+        pad_z: -4373.9,
+        arch_x: 3195.4,
+        arch_z: -4373.9,
+        arch_yaw: -1.938,
+        spawn_x: 3195.36,
+        spawn_z: -4373.94,
+        spawn_yaw: -1.9379,
+        accent: [0.76, 0.82, 0.89],
+    },
+    // 4: North Siroman Rd (Warm Amber)
+    DistrictDef {
+        id: 4,
+        pad_x: 3005.9,
+        pad_z: -4457.5,
+        arch_x: 3005.9,
+        arch_z: -4457.5,
+        arch_yaw: -1.802,
+        spawn_x: 3005.89,
+        spawn_z: -4457.47,
+        spawn_yaw: -1.8018,
+        accent: [0.92, 0.56, 0.26],
+    },
+    // 5: Dimna Rd South (Ice Cyan)
+    DistrictDef {
+        id: 5,
+        pad_x: 3038.9,
+        pad_z: -4121.9,
+        arch_x: 3038.9,
+        arch_z: -4121.9,
+        arch_yaw: 2.237,
+        spawn_x: 3038.91,
+        spawn_z: -4121.88,
+        spawn_yaw: 2.2369,
+        accent: [0.22, 0.74, 0.97],
+    },
+];
+
+pub fn zone_districts(zone_id: i32) -> &'static [DistrictDef; NUM_DISTRICTS] {
+    if zone_id == 1 { &RVS_DISTRICTS } else { &DISTRICTS }
+}
+
+pub fn zone_bounds(zone_id: i32) -> (f32, f32, f32, f32) {
+    if zone_id == 1 {
+        (2489.0, 3561.0, -4918.0, -3846.0)
+    } else {
+        (WORLD_MIN_X, WORLD_MAX_X, WORLD_MIN_Z, WORLD_MAX_Z)
+    }
+}
+
 /// Kept for module compatibility (no longer used by focus baker).
 #[allow(dead_code)]
 pub const SAFE_ZONES: [(f32, f32); 1] = [(SPAWN_X, SPAWN_Z)];
@@ -189,15 +282,29 @@ impl Default for Particle {
 }
 
 pub fn initial_cones() -> Vec<Cone> {
-    // Placed neatly beside the DAV Bistupur Road No. 4 gate apron
-    let coords: [(f32, f32); 6] = [
-        (-2701.0, 755.5),
-        (-2684.5, 753.0),
-        (-2692.0, 774.0),
-        (-2679.0, 792.0),
-        (-2656.0, 798.0),
-        (-2675.0, 810.0),
-    ];
+    initial_cones_for_zone(0)
+}
+
+pub fn initial_cones_for_zone(zone_id: i32) -> Vec<Cone> {
+    let coords: [(f32, f32); 6] = if zone_id == 1 {
+        [
+            (3015.0, -4330.0),
+            (3031.0, -4326.0),
+            (3024.0, -4348.0),
+            (3032.0, -4362.0),
+            (3045.0, -4374.0),
+            (3038.0, -4390.0),
+        ]
+    } else {
+        [
+            (-2701.0, 755.5),
+            (-2684.5, 753.0),
+            (-2692.0, 774.0),
+            (-2679.0, 792.0),
+            (-2656.0, 798.0),
+            (-2675.0, 810.0),
+        ]
+    };
     coords
         .into_iter()
         .map(|(x, z)| Cone {
@@ -215,17 +322,33 @@ pub fn initial_cones() -> Vec<Cone> {
 }
 
 pub fn initial_tokens() -> Vec<Token> {
-    // Placed cleanly along DAV Bistupur courtyard & surrounding roads
-    let coords: [(f32, f32); 8] = [
-        (-2689.5, 773.0), // Inside DAV Gate driveway
-        (-2668.0, 822.0), // In front of Heritage Stage
-        (-2656.0, 804.0), // Beside DAV Basketball court
-        (-2606.0, 780.0), // East residential street
-        (-2792.0, 795.0), // West residential street
-        (-2508.0, 580.0), // Inner Circle Rd
-        (-2940.0, 780.0), // Kharkai Link Rd
-        (-2735.0, 1205.0), // P&M Mall Rd
-    ];
+    initial_tokens_for_zone(0)
+}
+
+pub fn initial_tokens_for_zone(zone_id: i32) -> Vec<Token> {
+    let coords: [(f32, f32); 8] = if zone_id == 1 {
+        [
+            (3025.0, -4346.0), // Inside RVS Dimna Rd Gate
+            (3042.7, -4382.4), // RVS Courtyard
+            (3050.0, -4418.0), // Rear basketball court
+            (2836.7, -4380.7), // West Mango St
+            (3195.4, -4373.9), // East Mango St
+            (3005.9, -4457.5), // North Siroman Rd
+            (3038.9, -4121.9), // Dimna Rd South
+            (3068.0, -4396.0), // Near RVS East Wing
+        ]
+    } else {
+        [
+            (-2689.5, 773.0),
+            (-2668.0, 822.0),
+            (-2656.0, 804.0),
+            (-2606.0, 780.0),
+            (-2792.0, 795.0),
+            (-2507.2, 614.4),
+            (-2927.8, 570.9),
+            (-2751.8, 1214.6),
+        ]
+    };
     coords
         .into_iter()
         .enumerate()
@@ -276,6 +399,7 @@ pub fn init_road_traffic(paths: &[RoadPath]) -> Vec<TrafficCar> {
 }
 
 pub struct WorldState {
+    pub active_zone: i32,
     pub started: bool,
     pub reduced_motion: bool,
     pub time: f32,
@@ -337,6 +461,7 @@ impl WorldState {
         let fwd = Vec3::new(-sy, 0.0, -cy);
         let start_pos = Vec3::new(SPAWN_X, 0.87, SPAWN_Z);
         Self {
+            active_zone: 0,
             started: false,
             reduced_motion: false,
             time: 0.0,
@@ -434,18 +559,25 @@ impl WorldState {
         self.mood = (self.mood + 1) % 4;
     }
 
-    pub fn reset_car(&mut self) {
-        self.teleport_to_xz(SPAWN_X, SPAWN_Z, SPAWN_YAW);
-        self.cones = initial_cones();
+    pub fn set_zone(&mut self, zone_id: i32) {
+        self.active_zone = if zone_id == 1 { 1 } else { 0 };
+        let d0 = &zone_districts(self.active_zone)[0];
+        self.teleport_to_xz(d0.spawn_x, d0.spawn_z, d0.spawn_yaw);
+        self.cones = initial_cones_for_zone(self.active_zone);
         self.cones_hit = 0;
-        self.tokens = initial_tokens();
+        self.tokens = initial_tokens_for_zone(self.active_zone);
         self.tokens_collected = 0;
         self.boost_charge = 1.0;
         self.trauma = 0.0;
+        self.gps_target = None;
+    }
+
+    pub fn reset_car(&mut self) {
+        self.set_zone(self.active_zone);
     }
 
     pub fn teleport_to_district(&mut self, id: i32) {
-        if let Some(d) = DISTRICTS.iter().find(|d| d.id as i32 == id) {
+        if let Some(d) = zone_districts(self.active_zone).iter().find(|d| d.id as i32 == id) {
             self.teleport_to_xz(d.spawn_x, d.spawn_z, d.spawn_yaw);
         }
     }
@@ -455,7 +587,8 @@ impl WorldState {
         if self.camera_mode == 0 {
             self.camera_mode = 1;
         }
-        self.car_pos = Vec3::new(x.clamp(WORLD_MIN_X, WORLD_MAX_X), self.car_pos.y, z.clamp(WORLD_MIN_Z, WORLD_MAX_Z));
+        let (min_x, max_x, min_z, max_z) = zone_bounds(self.active_zone);
+        self.car_pos = Vec3::new(x.clamp(min_x, max_x), self.car_pos.y, z.clamp(min_z, max_z));
         self.car_vel = Vec3::new(0.0, 0.0, 0.0);
         self.car_yaw = yaw;
         self.chassis_pitch = 0.0;
@@ -582,21 +715,22 @@ impl WorldState {
                 self.car_pos.z += self.car_vel.z * sdt;
 
                 // District bounds clamp
-                if self.car_pos.x < WORLD_MIN_X {
-                    self.car_pos.x = WORLD_MIN_X;
+                let (min_x, max_x, min_z, max_z) = zone_bounds(self.active_zone);
+                if self.car_pos.x < min_x {
+                    self.car_pos.x = min_x;
                     self.car_vel.x = self.car_vel.x.abs() * 0.35;
                     hit_wall = true;
-                } else if self.car_pos.x > WORLD_MAX_X {
-                    self.car_pos.x = WORLD_MAX_X;
+                } else if self.car_pos.x > max_x {
+                    self.car_pos.x = max_x;
                     self.car_vel.x = -self.car_vel.x.abs() * 0.35;
                     hit_wall = true;
                 }
-                if self.car_pos.z < WORLD_MIN_Z {
-                    self.car_pos.z = WORLD_MIN_Z;
+                if self.car_pos.z < min_z {
+                    self.car_pos.z = min_z;
                     self.car_vel.z = self.car_vel.z.abs() * 0.35;
                     hit_wall = true;
-                } else if self.car_pos.z > WORLD_MAX_Z {
-                    self.car_pos.z = WORLD_MAX_Z;
+                } else if self.car_pos.z > max_z {
+                    self.car_pos.z = max_z;
                     self.car_vel.z = -self.car_vel.z.abs() * 0.35;
                     hit_wall = true;
                 }
@@ -864,7 +998,7 @@ impl WorldState {
         // Active anchor pad
         let mut active = -1;
         let mut best_d = PAD_RADIUS;
-        for d in &DISTRICTS {
+        for d in zone_districts(self.active_zone) {
             let dist = (self.car_pos.x - d.pad_x).hypot(self.car_pos.z - d.pad_z);
             if dist < best_d {
                 best_d = dist;

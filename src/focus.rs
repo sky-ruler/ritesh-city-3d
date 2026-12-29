@@ -141,12 +141,16 @@ pub fn build_focus_scene(raw: &[u8], terrain: &Terrain) -> Result<FocusScene, St
                 let ya_bt = ya - 0.26;
                 let yb_bt = yb - 0.26;
                 for side in [-1.0_f32, 1.0_f32] {
-                    // Clean driveway curb cut where Road No. 4 meets the open DAV Bistupur Gate!
+                    // Clean driveway curb cuts where roads meet DAV Bistupur Gate & RVS Academy Gate!
                     let smx = (ax + bx) * 0.5 + nx * (hw + sw_w * 0.5) * side;
                     let smz = (az + bz) * 0.5 + nz * (hw + sw_w * 0.5) * side;
                     let dlx_g = (smx + 2680.0) * 0.165_f32.cos() - (smz - 825.0) * 0.165_f32.sin();
                     let dlz_g = (smx + 2680.0) * 0.165_f32.sin() + (smz - 825.0) * 0.165_f32.cos();
-                    if (dlx_g + 1.0).abs() < 8.4 && dlz_g > -76.5 && dlz_g < -66.5 {
+                    let rlx_g = (smx - 3025.0) * (-0.262_f32).cos() - (smz + 4382.0) * (-0.262_f32).sin();
+                    let rlz_g = (smx - 3025.0) * (-0.262_f32).sin() + (smz + 4382.0) * (-0.262_f32).cos();
+                    if ((dlx_g + 1.0).abs() < 8.4 && dlz_g > -76.5 && dlz_g < -66.5)
+                        || ((rlx_g - 12.0).abs() < 8.6 && rlz_g > 42.0 && rlz_g < 58.0)
+                    {
                         continue;
                     }
                     let s_in_a = (ax + nx * hw * side, ya_sw, az + nz * hw * side);

@@ -102,9 +102,17 @@ pub fn build_hero_landmarks(terrain: &Terrain) -> MeshBuilder {
 /// compound wall segment, gate pillar, guard cabin, yellow school bus, flagpole, and tree trunk
 /// (leaving the 13.0m Road No. 4 gate wide open and physically drivable!).
 pub fn build_focus_landmarks(terrain: &Terrain) -> (MeshBuilder, Colliders) {
+    build_focus_landmarks_for_zone(0, terrain)
+}
+
+pub fn build_focus_landmarks_for_zone(zone_id: i32, terrain: &Terrain) -> (MeshBuilder, Colliders) {
     let mut m = MeshBuilder::new();
     let mut col = Colliders::new();
-    build_dav_bistupur_solid(&mut m, &mut col, terrain);
+    if zone_id == 1 {
+        build_rvs_academy_solid(&mut m, &mut col, terrain);
+    } else {
+        build_dav_bistupur_solid(&mut m, &mut col, terrain);
+    }
     (m, col)
 }
 
@@ -884,6 +892,11 @@ impl<'a> CampusFrame<'a> {
 ///   - Concrete expansion-joint courtyard, black/yellow safety curbs & potted shrubs
 ///   - Authentic yellow Tata school buses with dark maroon `R.V.S. ACADEMY` beltline stripe!
 fn build_rvs_academy(m: &mut MeshBuilder, terrain: &Terrain) {
+    let mut dummy = Colliders::new();
+    build_rvs_academy_solid(m, &mut dummy, terrain);
+}
+
+fn build_rvs_academy_solid(m: &mut MeshBuilder, col: &mut Colliders, terrain: &Terrain) {
     let cf = CampusFrame::new(3025.0, -4382.0, -0.262, terrain);
     // ACES-calibrated exact RVS Academy real-life colors from rvs_campus.jpg & rvs_jd.jpg
     let sky_blue = [0.11, 0.42, 0.66];
@@ -899,103 +912,53 @@ fn build_rvs_academy(m: &mut MeshBuilder, terrain: &Terrain) {
     let maidaan = [0.16, 0.25, 0.09];
     let dark_green = [0.05, 0.22, 0.10];
 
-    // Large concrete-slab assembly courtyard (`emit = -5.0`) + lush sports maidaan (`emit = -6.0`)
-    cf.b(m, 17.5, -0.18, -8.5, 88.0, 0.90, 104.0, courtyard_conc, -5.0);
-    cf.b(m, -8.0, -0.20, 34.0, 29.0, 0.74, 15.0, [0.06, 0.21, 0.06], -6.0);
-    cf.b(m, 36.0, -0.20, 34.0, 32.0, 0.74, 15.0, [0.06, 0.21, 0.06], -6.0);
-    // Big inner/rear playground green-gold ground inside L/U wings
-    cf.b(m, 20.5, -0.12, -44.0, 38.0, 0.80, 26.0, maidaan, -6.0);
-    // Dark asphalt driveway from Dimna Road gate right to street portico
-    cf.b(m, 12.0, -0.22, 34.0, 11.5, 0.72, 18.0, [0.09, 0.10, 0.12], -2.0);
+    // Large concrete-slab assembly courtyard (flush at +0.035m!) + lush sports maidaan (+0.052m)
+    cf.b(m, 17.5, -0.365, -8.5, 86.0, 0.80, 102.0, courtyard_conc, -5.0);
+    cf.b(m, -8.0, -0.348, 34.0, 29.0, 0.80, 15.0, [0.06, 0.21, 0.06], -6.0);
+    cf.b(m, 36.0, -0.348, 34.0, 32.0, 0.80, 15.0, [0.06, 0.21, 0.06], -6.0);
+    cf.b(m, 20.5, -0.348, -44.0, 38.0, 0.80, 26.0, maidaan, -6.0);
+    // Dark asphalt driveway straight from Dimna Road gate into portico (+0.068m)
+    cf.b(m, 12.0, -0.332, 34.0, 11.5, 0.80, 18.0, [0.088, 0.092, 0.100], -2.0);
 
-    // Main Front Bar (4 storeys G+3, 78m × 16m, OPEN corridors on BOTH courtyard -Z & street +Z!)
+    // Main Front Bar (4 storeys G+3, 78m × 16m, + SOLID OBB collider)
     let floor_h = 3.85;
     let roof_y = 0.72 + 4.0 * floor_h;
-    cf.rvs_corridor_wing(
-        m,
-        17.0,
-        17.5,
-        78.0,
-        16.0,
-        4,
-        floor_h,
-        true,
-        sky_blue,
-        sky_dark,
-        cream_inner,
-        grille_steel,
-        rail_gold,
-        true,
-        true,
-        2.55,
-    );
+    cf.rvs_corridor_wing(m, 17.0, 17.5, 78.0, 16.0, 4, floor_h, true, sky_blue, sky_dark, cream_inner, grille_steel, rail_gold, true, true, 2.55);
+    cf.obb(col, 17.0, 17.5, 78.4, 16.4);
 
-    // GIANT 3D WHITE ROOFLINE LETTERING: `RAN VIJAY SINGH ACADEMY` (facing inner courtyard -Z, exact rvs_campus.jpg!)
+    // GIANT 3D WHITE ROOFLINE LETTERING: `RAN VIJAY SINGH ACADEMY`
     cf.draw_text_3d(m, 17.0, roof_y + 1.28, 9.22, -1.0, "RAN VIJAY SINGH ACADEMY", 0.56, 0.36, 0.62, white_txt, 0.18);
-    // Matching Dimna Road street-side roofline sign (`RAN VIJAY SINGH ACADEMY` facing +Z!)
     cf.draw_text_3d(m, 17.0, roof_y + 1.28, 25.78, 1.0, "RAN VIJAY SINGH ACADEMY", 0.56, 0.36, 0.62, white_txt, 0.18);
 
-    // East Senior Return Wing (4 storeys G+3, 68m × 14m, forms exact L-shaped courtyard corner!)
-    cf.rvs_corridor_wing(
-        m,
-        49.0,
-        -24.0,
-        68.0,
-        14.0,
-        4,
-        floor_h,
-        false,
-        sky_blue,
-        sky_dark,
-        cream_inner,
-        grille_steel,
-        rail_gold,
-        true,
-        false,
-        2.55,
-    );
-    // Corner stair tower joining Main Front Bar & East Wing
+    // East Senior Return Wing (4 storeys G+3, 68m × 14m, + SOLID OBB collider)
+    cf.rvs_corridor_wing(m, 49.0, -24.0, 68.0, 14.0, 4, floor_h, false, sky_blue, sky_dark, cream_inner, grille_steel, rail_gold, true, false, 2.55);
+    cf.obb(col, 49.0, -24.0, 14.4, 68.4);
     cf.b(m, 49.0, roof_y * 0.5 + 1.6, 17.0, 11.2, roof_y + 3.2, 11.2, sky_blue, 0.0);
     cf.b(m, 49.0, roof_y + 3.32, 17.0, 11.8, 0.34, 11.8, sky_dark, 0.0);
+    cf.obb(col, 49.0, 17.0, 11.6, 11.6);
     cf.rooftop_tank(m, 49.0, roof_y + 0.2, -38.0, [0.10, 0.32, 0.58]);
     cf.rooftop_tank(m, 49.0, roof_y + 0.2, -14.0, [0.88, 0.88, 0.86]);
 
-    // Left White/Cream Side Wing (exact left edge of rvs_campus.jpg: white facade, blue slab bands, yellow safety grille!)
-    cf.rvs_corridor_wing(
-        m,
-        -10.5,
-        -24.5,
-        46.0,
-        14.5,
-        3,
-        floor_h,
-        false,
-        white_wing,
-        sky_blue,
-        cream_inner,
-        yellow_grille,
-        rail_gold,
-        false,
-        true,
-        1.8,
-    );
+    // Left White/Cream Side Wing (3 storeys, yellow safety grille, + SOLID OBB collider)
+    cf.rvs_corridor_wing(m, -10.5, -24.5, 46.0, 14.5, 3, floor_h, false, white_wing, sky_blue, cream_inner, yellow_grille, rail_gold, false, true, 1.8);
+    cf.obb(col, -10.5, -24.5, 14.9, 46.4);
     cf.rooftop_tank(m, -10.5, 0.72 + 3.0 * floor_h + 0.2, -40.0, [0.16, 0.18, 0.20]);
 
-    // Courtyard Projecting Entrance Portico / Assembly Balcony (`RVS ACADEMY` — exact rvs_campus.jpg!)
+    // Courtyard Projecting Entrance Portico / Assembly Balcony
     cf.b(m, 17.0, 0.48, 6.2, 14.5, 1.0, 6.8, [0.58, 0.56, 0.53], 0.0);
+    cf.obb(col, 17.0, 6.2, 14.6, 7.0);
     for px in [-6.2_f32, -2.0, 2.0, 6.2] {
         cf.b(m, 17.0 + px, 2.65, 3.6, 0.54, 3.7, 0.54, white_txt, 0.0);
     }
     cf.b(m, 17.0, 4.65, 6.0, 15.0, 0.52, 7.2, sky_blue, 0.0);
     cf.b(m, 17.0, 4.35, 6.0, 14.6, 0.14, 6.8, white_txt, 0.0);
-    // Dark green metal balcony railing around portico stage
     cf.b(m, 17.0, 5.45, 2.6, 14.6, 1.05, 0.10, dark_green, -4.0);
-    // `RVS ACADEMY` crisp white lettering above portico canopy facing courtyard (-Z)
     cf.b(m, 17.0, 7.65, 9.48, 12.2, 1.25, 0.34, sky_blue, 0.0);
     cf.draw_text_3d(m, 17.0, 7.65, 9.26, -1.0, "RVS ACADEMY", 0.16, 0.15, 0.24, white_txt, 0.22);
 
-    // Street-facing Dimna Road Portico (+Z) matching the courtyard portico
+    // Street-facing Dimna Road Portico (+Z)
     cf.b(m, 12.0, 0.48, 28.2, 14.5, 1.0, 6.2, [0.58, 0.56, 0.53], 0.0);
+    cf.obb(col, 12.0, 28.2, 14.6, 6.4);
     for px in [-6.2_f32, -2.0, 2.0, 6.2] {
         cf.b(m, 12.0 + px, 2.65, 30.6, 0.62, 3.8, 0.62, white_txt, 0.0);
         cf.b(m, 12.0 + px, 1.15, 30.6, 0.88, 0.55, 0.88, sky_blue, 0.0);
@@ -1003,41 +966,51 @@ fn build_rvs_academy(m: &mut MeshBuilder, terrain: &Terrain) {
     cf.b(m, 12.0, 4.75, 28.4, 15.2, 0.92, 6.8, sky_blue, 0.0);
     cf.draw_text_3d(m, 12.0, 4.75, 31.86, 1.0, "RVS ACADEMY", 0.17, 0.16, 0.25, white_txt, 0.25);
 
-    // Black & yellow striped courtyard curb + dark green garden railing + potted planters (rvs_campus.jpg!)
+    // Black & yellow striped courtyard curb + dark green garden railing + potted planters
     for i in 0..16 {
         let sx = -18.0 + i as f32 * 3.8;
         let curb_c = if i % 2 == 0 { [0.09, 0.09, 0.10] } else { [0.90, 0.72, 0.08] };
         cf.b(m, sx, 0.18, 6.2, 3.8, 0.36, 0.40, curb_c, 0.0);
         if i % 3 == 0 && (sx - 17.0).abs() > 8.0 {
             cf.potted_shrub(m, sx, 0.15, 8.2, 0.58);
+            cf.circle(col, sx, 8.2, 0.52);
         }
     }
     cf.b(m, -3.0, 1.05, 6.5, 24.0, 1.2, 0.10, dark_green, -4.0);
     cf.b(m, 34.0, 1.05, 6.5, 19.0, 1.2, 0.10, dark_green, -4.0);
 
-    // Basketball court inside RVS Academy sports ground
+    // Basketball court + hoop stanchion colliders
     cf.basketball_court(m, 19.5, -45.0, 25.0, 14.5);
+    cf.circle(col, 19.5 - 12.9, -45.0, 0.35);
+    cf.circle(col, 19.5 + 12.9, -45.0, 0.35);
 
-    // Indian Tricolor Flagpole waving right off the courtyard assembly stage & visible above Dimna Rd gate
+    // Indian Tricolor Flagpoles + plinth colliders
     cf.tricolor_flagpole(m, 23.5, 35.8, 17.5);
+    cf.obb(col, 23.5, 35.8, 4.0, 4.0);
     cf.tricolor_flagpole(m, 6.2, 0.2, 13.5);
+    cf.obb(col, 6.2, 0.2, 4.0, 4.0);
 
-    // 2 authentic R.V.S. Academy yellow Tata school buses (dark maroon beltline stripe!)
+    // 2 authentic R.V.S. Academy yellow Tata school buses (+ SOLID OBB colliders!)
     cf.b(m, -13.0, 3.7, 36.5, 18.0, 0.28, 6.8, sky_dark, 0.0);
     cf.detailed_school_bus(m, -16.5, 36.5, false, gate_maroon);
+    cf.obb(col, -16.5, 36.5, 2.7, 9.5);
     cf.detailed_school_bus(m, -9.8, 36.5, false, gate_maroon);
+    cf.obb(col, -9.8, 36.5, 2.7, 9.5);
 
-    // Perimeter compound wall with individual vertical iron fence bars
-    cf.iron_boundary_wall(m, -25.5, 42.6, 4.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, 19.5, 42.6, 60.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, -25.5, -59.5, -25.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, 60.5, -59.5, 60.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, -25.5, -59.5, 60.5, -59.5, white_wing, sky_blue, [0.10, 0.12, 0.14]);
+    // Perimeter compound walls with SOLID OBB colliders (front gate x in [6.3, 17.7] open & drivable!)
+    cf.iron_boundary_wall_solid(m, Some(col), -25.5, 42.6, 4.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), 19.5, 42.6, 59.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), -25.5, -59.5, -25.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), 59.5, -59.5, 59.5, 42.6, white_wing, sky_blue, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), -25.5, -59.5, 59.5, -59.5, white_wing, sky_blue, [0.10, 0.12, 0.14]);
 
     // Grand Dimna Road Entrance Gate Arch (`RVS ACADEMY` sky-blue & white!)
     cf.entrance_gate(m, 12.0, 42.6, 11.4, white_wing, sky_blue, [0.94, 0.80, 0.24], 1.0, "RVS ACADEMY");
+    cf.obb(col, 12.0 - 6.85, 42.6, 2.35, 2.35);
+    cf.obb(col, 12.0 + 6.85, 42.6, 2.35, 2.35);
+    cf.obb(col, 12.0 + 10.0, 42.6 - 2.2, 3.3, 2.9);
 
-    // Lush organic branching Neem & Rain trees framing the compound (zero flat cones!)
+    // Lush organic branching Neem & Rain trees (+ SOLID trunk colliders!)
     for (i, &(tx, tz, sc)) in [
         (-22.0, 38.0, 1.40),
         (-1.0, 38.5, 1.15),
@@ -1053,6 +1026,7 @@ fn build_rvs_academy(m: &mut MeshBuilder, terrain: &Terrain) {
     .enumerate()
     {
         cf.organic_tree(m, tx, tz, sc, i as u32 + 11);
+        cf.circle(col, tx, tz, (0.48 * sc).clamp(0.45, 0.85));
     }
 }
 

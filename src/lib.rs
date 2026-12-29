@@ -28,7 +28,7 @@ use focus::{RoadPath, ROAD_Y_OFF};
 use math::{Mat4, Vec3};
 use mesh::MeshBuilder;
 use terrain::Terrain;
-use world::{WorldState, DISTRICTS, MAX_PARTICLES};
+use world::{zone_districts, WorldState, MAX_PARTICLES};
 
 struct GpuMesh {
     vao: WebGlVertexArrayObject,
@@ -310,6 +310,39 @@ impl GameEngine {
         Ok(tris)
     }
 
+    /// Seamlessly swaps the active 1.1km high-detail solid district (0 = DAV Bistupur, 1 = RVS Academy).
+    pub fn load_zone(&mut self, zone_id: i32, terrain_bytes: &[u8], focus_bytes: &[u8]) -> Result<u32, JsValue> {
+        let zid = if zone_id == 1 { 1 } else { 0 };
+        let terr = Terrain::from_bytes(terrain_bytes).map_err(|e| JsValue::from_str(&e))?;
+        let new_t_mesh = upload_mesh(&self.gl, &terr.build_mesh())?;
+        let (lm_mb, lm_col) = landmarks::build_focus_landmarks_for_zone(zid, &terr);
+        let new_l_mesh = upload_mesh(&self.gl, &lm_mb)?;
+        let scene = focus::build_focus_scene(focus_bytes, &terr).map_err(|e| JsValue::from_str(&e))?;
+        let new_f_mesh = upload_mesh(&self.gl, &scene.mesh)?;
+        let tris = new_f_mesh.tri_count + new_l_mesh.tri_count;
+
+        self.terrain_mesh.delete(&self.gl);
+        self.landmarks_mesh.delete(&self.gl);
+        if let Some(old) = self.focus_mesh.replace(new_f_mesh) {
+            old.delete(&self.gl);
+        }
+        self.terrain = terr;
+        self.terrain_mesh = new_t_mesh;
+        self.landmarks_mesh = new_l_mesh;
+        self.landmark_colliders = lm_col;
+        self.focus_colliders = scene.colliders;
+        self.traffic_paths = scene.traffic_paths;
+        self.world.traffic = world::init_road_traffic(&self.traffic_paths);
+        self.rebuild_colliders();
+        self.world.set_zone(zid);
+        self.world.seat_on_terrain(&self.terrain);
+        Ok(tris)
+    }
+
+    pub fn active_zone(&self) -> i32 {
+        self.world.active_zone
+    }
+
     fn rebuild_colliders(&mut self) {
         self.all_colliders.clear();
         self.all_colliders.extend_from(&self.landmark_colliders);
@@ -458,9 +491,10 @@ impl GameEngine {
     }
 
     pub fn get_world_pins(&self) -> Box<[f32]> {
-        let mut out = Vec::with_capacity(DISTRICTS.len() * 4);
+        let dists = zone_districts(self.world.active_zone);
+        let mut out = Vec::with_capacity(dists.len() * 4);
         let m = &self.last_view_proj.m;
-        for d in &DISTRICTS {
+        for d in dists {
             let px = d.arch_x;
             let py = self.terrain.height_at(d.arch_x, d.arch_z) + 10.5;
             let pz = d.arch_z;
@@ -696,7 +730,7 @@ impl GameEngine {
         }
 
         // Subtle glowing ring marker ONLY at non-spawn anchor pads when driving close
-        for d in &DISTRICTS {
+        for d in zone_districts(w.active_zone) {
             if d.id == 0 || (d.pad_x - w.car_pos.x).hypot(d.pad_z - w.car_pos.z) > 220.0 {
                 continue;
             }
