@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,7 @@ const MIME_TYPES = {
   '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
+  '.bin': 'application/octet-stream',
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
@@ -26,6 +28,8 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
+
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.wasm', '.bin', '.json', '.xml', '.txt', '.svg', '.webmanifest']);
 
 const KNOWN_ROUTES = new Set([
   '/',
@@ -46,24 +50,38 @@ function setSecurityHeaders(res) {
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
 
-function sendFile(res, filePath, contentType, cacheControl, statusCode, isHead) {
+function sendFile(req, res, filePath, contentType, cacheControl, statusCode, isHead) {
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
       return;
     }
+    const ext = path.extname(filePath).toLowerCase();
+    const acceptGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+    const useGzip = acceptGzip && COMPRESSIBLE.has(ext) && stat.size > 1024;
     setSecurityHeaders(res);
-    res.writeHead(statusCode, {
+    const headers = {
       'Content-Type': contentType,
-      'Content-Length': stat.size,
       'Cache-Control': cacheControl,
-    });
+      'Vary': 'Accept-Encoding',
+    };
+    if (useGzip) {
+      headers['Content-Encoding'] = 'gzip';
+    } else {
+      headers['Content-Length'] = stat.size;
+    }
+    res.writeHead(statusCode, headers);
     if (isHead) {
       res.end();
       return;
     }
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    if (useGzip) {
+      stream.pipe(zlib.createGzip({ level: 6 })).pipe(res);
+    } else {
+      stream.pipe(res);
+    }
   });
 }
 
@@ -113,7 +131,7 @@ const server = http.createServer((req, res) => {
         ext === '.wasm' || ext === '.js' || ext === '.css' || ext === '.html'
           ? 'public, max-age=0, must-revalidate'
           : 'public, max-age=3600';
-      sendFile(res, resolved, contentType, cacheControl, 200, isHead);
+      sendFile(req, res, resolved, contentType, cacheControl, 200, isHead);
       return;
     }
 
@@ -127,7 +145,7 @@ const server = http.createServer((req, res) => {
 
     // Clean SPA route -> 200 for known routes, 404 status with app shell for unknown routes
     const status = KNOWN_ROUTES.has(decoded) ? 200 : 404;
-    sendFile(res, INDEX_FILE, 'text/html; charset=utf-8', 'public, max-age=60', status, isHead);
+    sendFile(req, res, INDEX_FILE, 'text/html; charset=utf-8', 'public, max-age=60', status, isHead);
   });
 });
 

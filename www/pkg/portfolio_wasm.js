@@ -9,8 +9,18 @@ export class GameEngine {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_gameengine_free(ptr, 0);
     }
+    clear_gps_target() {
+        wasm.gameengine_clear_gps_target(this.__wbg_ptr);
+    }
     cycle_camera() {
         wasm.gameengine_cycle_camera(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    cycle_mood() {
+        const ret = wasm.gameengine_cycle_mood(this.__wbg_ptr);
+        return ret;
     }
     /**
      * @returns {number}
@@ -47,6 +57,27 @@ export class GameEngine {
         return v1;
     }
     /**
+     * Loads the packed real Jamshedpur binary atlas (`www/jamshedpur.bin`, format `JPK1` v1).
+     * @param {Uint8Array | number[]} bytes
+     * @returns {number}
+     */
+    load_city_data(bytes) {
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameengine_load_city_data(this.__wbg_ptr, ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    loaded_tile_count() {
+        const ret = wasm.gameengine_loaded_tile_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * @param {string} canvas_id
      */
     constructor(canvas_id) {
@@ -70,6 +101,13 @@ export class GameEngine {
      */
     resize(css_w, css_h, dpr) {
         wasm.gameengine_resize(this.__wbg_ptr, css_w, css_h, dpr);
+    }
+    /**
+     * @param {number} x
+     * @param {number} z
+     */
+    set_gps_target(x, z) {
+        wasm.gameengine_set_gps_target(this.__wbg_ptr, x, z);
     }
     /**
      * @param {number} throttle
@@ -106,6 +144,21 @@ export class GameEngine {
      */
     teleport_to_district(id) {
         wasm.gameengine_teleport_to_district(this.__wbg_ptr, id);
+    }
+    /**
+     * @param {number} x
+     * @param {number} z
+     * @param {number} yaw
+     */
+    teleport_to_xz(x, z, yaw) {
+        wasm.gameengine_teleport_to_xz(this.__wbg_ptr, x, z, yaw);
+    }
+    /**
+     * @returns {boolean}
+     */
+    toggle_headlights() {
+        const ret = wasm.gameengine_toggle_headlights(this.__wbg_ptr);
+        return ret !== 0;
     }
     /**
      * @returns {number}
@@ -179,6 +232,12 @@ function __wbg_get_imports() {
         },
         __wbg_cullFace_b68e4df62b5753d9: function(arg0, arg1) {
             arg0.cullFace(arg1 >>> 0);
+        },
+        __wbg_deleteBuffer_12ceebebfb8262fd: function(arg0, arg1) {
+            arg0.deleteBuffer(arg1);
+        },
+        __wbg_deleteVertexArray_497a349af6f0364e: function(arg0, arg1) {
+            arg0.deleteVertexArray(arg1);
         },
         __wbg_depthFunc_ec60a944eb0175ac: function(arg0, arg1) {
             arg0.depthFunc(arg1 >>> 0);
@@ -326,8 +385,8 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Ref(Slice(U16)) -> NamedExternref("Uint16Array")`.
-            const ret = getArrayU16FromWasm0(arg0, arg1);
+            // Cast intrinsic for `Ref(Slice(U32)) -> NamedExternref("Uint32Array")`.
+            const ret = getArrayU32FromWasm0(arg0, arg1);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
@@ -365,9 +424,9 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
-function getArrayU16FromWasm0(ptr, len) {
+function getArrayU32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
-    return getUint16ArrayMemory0().subarray(ptr / 2, ptr / 2 + len);
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 let cachedDataViewMemory0 = null;
@@ -407,12 +466,12 @@ function getStringFromWasm0(ptr, len) {
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
-let cachedUint16ArrayMemory0 = null;
-function getUint16ArrayMemory0() {
-    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
-        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
     }
-    return cachedUint16ArrayMemory0;
+    return cachedUint32ArrayMemory0;
 }
 
 let cachedUint8ArrayMemory0 = null;
@@ -435,6 +494,13 @@ function handleError(f, args) {
 
 function isLikeNone(x) {
     return x === undefined || x === null;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {
@@ -516,7 +582,7 @@ function __wbg_finalize_init(instance, module) {
     wasmModule = module;
     cachedDataViewMemory0 = null;
     cachedFloat32ArrayMemory0 = null;
-    cachedUint16ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

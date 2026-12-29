@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=13';
 import {
   SITE,
   PROJECTS,
@@ -13,68 +13,76 @@ const DISTRICT_META = [
   {
     id: 0,
     label: PROJECTS[0].zoneTitle,
+    area: 'Telco',
     title: PROJECTS[0].title,
-    kicker: PROJECTS[0].category,
+    kicker: `Telco · ${PROJECTS[0].category}`,
     accent: PROJECTS[0].accent,
-    px: 0,
-    pz: -28,
+    px: 4782.0,
+    pz: 3462.1,
     kind: 'project',
     slug: PROJECTS[0].slug,
   },
   {
     id: 1,
     label: PROJECTS[1].zoneTitle,
+    area: 'Bistupur',
     title: PROJECTS[1].title,
-    kicker: PROJECTS[1].category,
+    kicker: `Bistupur · ${PROJECTS[1].category}`,
     accent: PROJECTS[1].accent,
-    px: 28,
-    pz: 0,
+    px: -1919.0,
+    pz: 1347.0,
     kind: 'project',
     slug: PROJECTS[1].slug,
   },
   {
     id: 2,
     label: PROJECTS[2].zoneTitle,
+    area: 'Dimna Lake',
     title: PROJECTS[2].title,
-    kicker: PROJECTS[2].category,
+    kicker: `Dimna Lake · ${PROJECTS[2].category}`,
     accent: PROJECTS[2].accent,
-    px: 0,
-    pz: 28,
+    px: 4371.5,
+    pz: -6111.5,
     kind: 'project',
     slug: PROJECTS[2].slug,
   },
   {
     id: 3,
     label: PROJECTS[3].zoneTitle,
+    area: 'Sakchi',
     title: PROJECTS[3].title,
-    kicker: PROJECTS[3].category,
+    kicker: `Sakchi · ${PROJECTS[3].category}`,
     accent: PROJECTS[3].accent,
-    px: -28,
-    pz: 0,
+    px: 0.0,
+    pz: 0.0,
     kind: 'project',
     slug: PROJECTS[3].slug,
   },
   {
     id: 4,
     label: 'About Ritesh',
+    area: 'Jubilee Park',
     title: 'About & Stack',
-    kicker: 'Night Garage',
+    kicker: 'Jubilee Park · Night Garage',
     accent: '#ec8f52',
-    px: -20.5,
-    pz: -20.5,
+    px: -1221.2,
+    pz: -545.5,
     kind: 'about',
   },
   {
     id: 5,
     label: 'Contact Beacon',
+    area: 'Adityapur',
     title: 'Contact & Links',
-    kicker: 'Harbor Tower',
+    kicker: 'Adityapur · Radio Tower',
     accent: '#38bdf8',
-    px: 20.5,
-    pz: -20.5,
+    px: -5069.3,
+    pz: 2181.9,
     kind: 'contact',
   },
 ];
+
+const MOOD_NAMES = ['Dusk', 'Sunset', 'Night'];
 
 // Escape helper so dynamic strings stay safe in HTML templates
 const esc = (s) =>
@@ -98,12 +106,19 @@ const padTitle = document.getElementById('pad-title');
 const btnEnterPad = document.getElementById('btn-enter-pad');
 const btnAudio = document.getElementById('btn-audio');
 const audioLabel = document.getElementById('audio-label');
+const moodLabel = document.getElementById('mood-label');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const fsLabel = document.getElementById('fs-label');
 const btnTitleFs = document.getElementById('btn-title-fs');
 const titleFsLabel = document.getElementById('title-fs-label');
 const minimap = document.getElementById('minimap');
 const mmCtx = minimap.getContext('2d');
+const mapModal = document.getElementById('map-modal');
+const mapClose = document.getElementById('map-close');
+const fullMap = document.getElementById('full-map');
+const fmCtx = fullMap ? fullMap.getContext('2d') : null;
+const mapDistrictsEl = document.getElementById('map-districts');
+const mapAreasEl = document.getElementById('map-areas');
 const zoneLabel = document.getElementById('zone-label');
 const headingLabel = document.getElementById('heading-label');
 const speedVal = document.getElementById('speed-val');
@@ -120,6 +135,12 @@ const drawer = document.getElementById('drawer');
 const drawerBody = document.getElementById('drawer-body');
 const drawerClose = document.getElementById('drawer-close');
 const toastEl = document.getElementById('toast');
+
+let radarData = null;
+let lastCarX = 0;
+let lastCarZ = 24;
+let lastCarYaw = 0;
+let lastGps = null;
 
 const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
 const maxDeviceDpr = Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.5 : 2.0);
@@ -384,13 +405,14 @@ function openDistrict(id) {
 
 function driveToDistrict(id) {
   if (drawer.open) drawer.close();
+  if (mapModal && mapModal.open) mapModal.close();
   if (document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
   }
   enterDriveMode();
   if (engine) engine.teleport_to_district(id);
   const d = DISTRICT_META[id];
-  if (d) showToast(`Arriving at ${d.title}`);
+  if (d) showToast(`Arriving at ${d.area} · ${d.title}`);
 }
 
 function openDrawer(view, slug = null, pushUrl = true) {
@@ -768,9 +790,10 @@ drawer.addEventListener('click', (e) => {
 // Top HUD buttons
 document.getElementById('btn-home').addEventListener('click', () => {
   if (drawer.open) drawer.close();
+  if (mapModal && mapModal.open) mapModal.close();
   if (!started) enterDriveMode();
   if (engine) engine.reset_car();
-  showToast('Back at Central Plaza');
+  showToast('Back at Sakchi Golchakkar');
 });
 
 document.getElementById('btn-drive').addEventListener('click', () => enterDriveMode(true));
@@ -782,14 +805,29 @@ btnEnterPad.addEventListener('click', () => {
   if (activeDistrictId >= 0) openDistrict(activeDistrictId);
 });
 
+function cycleSkyMood() {
+  if (!engine) return;
+  const idx = engine.cycle_mood();
+  const name = MOOD_NAMES[idx] || 'Dusk';
+  if (moodLabel) moodLabel.textContent = name;
+  showToast(`Sky mood: ${name}`);
+}
+
 document.querySelectorAll('.hud-nav [data-action]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const a = btn.dataset.action;
     if (a === 'drive') {
       if (drawer.open) drawer.close();
+      if (mapModal && mapModal.open) mapModal.close();
       enterDriveMode();
+    } else if (a === 'map') {
+      if (drawer.open) drawer.close();
+      openMapModal();
     } else if (a === 'work' || a === 'about' || a === 'contact') {
+      if (mapModal && mapModal.open) mapModal.close();
       openDrawer(a);
+    } else if (a === 'mood') {
+      cycleSkyMood();
     } else if (a === 'cam') {
       if (!started) enterDriveMode();
       if (engine) {
@@ -803,7 +841,7 @@ document.querySelectorAll('.hud-nav [data-action]').forEach((btn) => {
       toggleFullscreen();
     } else if (a === 'reset') {
       if (engine) engine.reset_car();
-      showToast('Car & props reset');
+      showToast('Back at Sakchi · props reset');
     }
   });
 });
@@ -818,7 +856,21 @@ window.addEventListener('keydown', (e) => {
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-  if (DRIVE_KEYS.has(e.code) && !drawer.open) {
+  const modalOpen = Boolean(drawer.open || (mapModal && mapModal.open));
+
+  if (e.code === 'Tab' && !drawer.open) {
+    e.preventDefault();
+    if (mapModal) {
+      if (mapModal.open) {
+        mapModal.close();
+      } else {
+        openMapModal();
+      }
+    }
+    return;
+  }
+
+  if (DRIVE_KEYS.has(e.code) && !modalOpen) {
     e.preventDefault();
     if (!started && (e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'KeyS' || e.code === 'ArrowDown')) {
       enterDriveMode(false);
@@ -826,9 +878,16 @@ window.addEventListener('keydown', (e) => {
   }
   keys.add(e.code);
 
-  if (!drawer.open) {
+  if (!modalOpen) {
     if (e.code === 'KeyE' && activeDistrictId >= 0) {
       openDistrict(activeDistrictId);
+    } else if (e.code === 'KeyT') {
+      cycleSkyMood();
+    } else if (e.code === 'KeyL') {
+      if (engine) {
+        const on = engine.toggle_headlights();
+        showToast(on ? 'Headlights on' : 'Headlights off');
+      }
     } else if (e.code === 'KeyC') {
       if (!started) enterDriveMode();
       if (engine) engine.cycle_camera();
@@ -840,7 +899,7 @@ window.addEventListener('keydown', (e) => {
       toggleFullscreen();
     } else if (e.code === 'KeyR') {
       if (engine) engine.reset_car();
-      showToast('Car & props reset');
+      showToast('Back at Sakchi · props reset');
     }
   }
 });
@@ -926,150 +985,569 @@ window.addEventListener('blur', () => {
   clearAllTouch();
 });
 
-// Click minimap district pins to teleport directly!
-minimap.addEventListener('click', (e) => {
-  const rect = minimap.getBoundingClientRect();
-  const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  const nz = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-  const wx = nx * 64;
-  const wz = nz * 64;
-  let best = null;
-  let bestD = 18;
-  for (const d of DISTRICT_META) {
-    const dist = Math.hypot(wx - d.px, wz - d.pz);
-    if (dist < bestD) {
-      bestD = dist;
-      best = d;
+// Spatial index for fast 60fps local street culling on the zoomed radar minimap
+let localGrid = null;
+const RADAR_CELL = 512;
+let fullMapBase = null;
+let fullMapProj = { scale: 1, ox: 0, oy: 0, minX: -6400, maxX: 6600, minZ: -7000, maxZ: 6000 };
+
+function initRadarStructures(data) {
+  if (!data) return;
+  const [minX, maxX, minZ, maxZ] = data.bounds || [-6400, 6600, -7000, 6000];
+  const grid = new Map();
+  const addLine = (mapKey, line) => {
+    let arr = grid.get(mapKey);
+    if (!arr) {
+      arr = [];
+      grid.set(mapKey, arr);
+    }
+    arr.push(line);
+  };
+  for (let i = 0; i < (data.local || []).length; i++) {
+    const pts = data.local[i];
+    if (!pts || pts.length < 2) continue;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let j = 0; j < pts.length; j++) {
+      const px = pts[j][0];
+      const pz = pts[j][1];
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (pz < z0) z0 = pz;
+      if (pz > z1) z1 = pz;
+    }
+    const cx0 = Math.floor(x0 / RADAR_CELL);
+    const cx1 = Math.floor(x1 / RADAR_CELL);
+    const cz0 = Math.floor(z0 / RADAR_CELL);
+    const cz1 = Math.floor(z1 / RADAR_CELL);
+    for (let gx = cx0; gx <= cx1; gx++) {
+      for (let gz = cz0; gz <= cz1; gz++) {
+        addLine(`${gx},${gz}`, pts);
+      }
     }
   }
-  if (best) {
-    driveToDistrict(best.id);
-  }
-});
+  localGrid = grid;
 
-function renderMinimap(carX, carZ, carYaw, activeId, dyn) {
+  // Compute aspect-preserving projection for full-city GPS map canvas
+  const cw = fullMap ? fullMap.width : 900;
+  const ch = fullMap ? fullMap.height : 700;
+  const pad = 28;
+  const spanX = Math.max(1, maxX - minX);
+  const spanZ = Math.max(1, maxZ - minZ);
+  const scale = Math.min((cw - pad * 2) / spanX, (ch - pad * 2) / spanZ);
+  const ox = (cw - spanX * scale) * 0.5 - minX * scale;
+  const oy = (ch - spanZ * scale) * 0.5 - minZ * scale;
+  fullMapProj = { scale, ox, oy, minX, maxX, minZ, maxZ };
+
+  buildFullMapBase(cw, ch);
+  populateMapSidebar();
+}
+
+function buildFullMapBase(cw, ch) {
+  if (!radarData) return;
+  const off = document.createElement('canvas');
+  off.width = cw;
+  off.height = ch;
+  const ctx = off.getContext('2d');
+  const { scale, ox, oy } = fullMapProj;
+  const sx = (x) => ox + x * scale;
+  const sy = (z) => oy + z * scale;
+
+  ctx.fillStyle = '#07111b';
+  ctx.fillRect(0, 0, cw, ch);
+
+  // Subtle 1 km grid lines
+  ctx.strokeStyle = 'rgba(148,163,184,0.06)';
+  ctx.lineWidth = 1;
+  for (let gx = -6000; gx <= 6000; gx += 1000) {
+    const px = sx(gx);
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, ch); ctx.stroke();
+  }
+  for (let gz = -7000; gz <= 6000; gz += 1000) {
+    const py = sy(gz);
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(cw, py); ctx.stroke();
+  }
+
+  // Parks
+  ctx.fillStyle = '#133128';
+  for (const poly of radarData.parks || []) {
+    if (poly.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
+    for (let i = 1; i < poly.length; i++) ctx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Lakes & reservoirs
+  ctx.fillStyle = '#124e6e';
+  for (const w of radarData.waters || []) {
+    if (w[0] !== 1) continue;
+    const pts = w[2];
+    if (!pts || pts.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Rivers & streams (Subarnarekha, Kharkai, Dimna Jhor)
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#17628a';
+  for (const w of radarData.waters || []) {
+    if (w[0] !== 0) continue;
+    const pts = w[2];
+    if (!pts || pts.length < 2) continue;
+    ctx.lineWidth = Math.max(1.2, w[1] * 2.2 * scale);
+    ctx.beginPath();
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+    ctx.stroke();
+  }
+
+  // All real residential galis & local streets
+  ctx.strokeStyle = 'rgba(100,116,139,0.28)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (const pts of radarData.local || []) {
+    if (pts.length < 2) continue;
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+  }
+  ctx.stroke();
+
+  // Main arterial roads (tertiary -> trunk)
+  const clsStyle = [
+    ['#64748b', 2.4], // trunk/motorway
+    ['#4f647d', 2.0], // primary
+    ['#3b4e65', 1.4], // secondary
+    ['#2c3c50', 1.0], // tertiary
+  ];
+  for (let c = 3; c >= 0; c--) {
+    const [col, lw] = clsStyle[c];
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (const r of radarData.roads || []) {
+      if (r[0] !== c) continue;
+      const pts = r[2];
+      if (!pts || pts.length < 2) continue;
+      ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+    }
+    ctx.stroke();
+  }
+
+  // Bridge highlights (Mango Bridge, Adityapur Toll Bridge, etc.)
+  ctx.strokeStyle = 'rgba(217,119,54,0.65)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (const r of radarData.roads || []) {
+    if ((r[1] & 1) === 0) continue;
+    const pts = r[2];
+    if (!pts || pts.length < 2) continue;
+    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+  }
+  ctx.stroke();
+
+  // Jamshedpur neighborhood labels
+  ctx.font = '600 11px "Space Grotesk", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const a of radarData.anchors || []) {
+    const px = sx(a.x);
+    const py = sy(a.z);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(7,17,27,0.88)';
+    ctx.strokeText(a.name, px, py - 10);
+    ctx.fillStyle = 'rgba(226,232,240,0.86)';
+    ctx.fillText(a.name, px, py - 10);
+  }
+
+  fullMapBase = off;
+}
+
+function populateMapSidebar() {
+  if (mapDistrictsEl) {
+    mapDistrictsEl.innerHTML = DISTRICT_META.map(
+      (d) =>
+        `<button type="button" class="map-chip" data-map-dist="${d.id}" style="--chip-accent:${esc(d.accent)}">
+          <span class="map-chip-dot"></span>
+          <span><strong>${esc(d.area)}</strong> · ${esc(d.title)}</span>
+        </button>`
+    ).join('');
+    mapDistrictsEl.querySelectorAll('[data-map-dist]').forEach((btn) => {
+      btn.addEventListener('click', () => driveToDistrict(Number(btn.dataset.mapDist)));
+    });
+  }
+  if (mapAreasEl && radarData) {
+    mapAreasEl.innerHTML = (radarData.anchors || [])
+      .map(
+        (a, i) =>
+          `<button type="button" class="map-chip" data-map-anchor="${i}">
+            <span>${esc(a.name)}</span>
+          </button>`
+      )
+      .join('');
+    mapAreasEl.querySelectorAll('[data-map-anchor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const a = radarData.anchors[Number(btn.dataset.mapAnchor)];
+        if (!a) return;
+        if (mapModal && mapModal.open) mapModal.close();
+        enterDriveMode();
+        if (engine) engine.teleport_to_xz(a.x, a.z + 18, 0);
+        showToast(`Fast-traveled to ${a.name}`);
+      });
+    });
+  }
+}
+
+function renderFullMap() {
+  if (!fmCtx || !fullMap) return;
+  const cw = fullMap.width;
+  const ch = fullMap.height;
+  fmCtx.clearRect(0, 0, cw, ch);
+  if (fullMapBase) {
+    fmCtx.drawImage(fullMapBase, 0, 0);
+  } else {
+    fmCtx.fillStyle = '#07111b';
+    fmCtx.fillRect(0, 0, cw, ch);
+    fmCtx.fillStyle = '#94a3b8';
+    fmCtx.font = '500 14px system-ui, sans-serif';
+    fmCtx.textAlign = 'center';
+    fmCtx.fillText('Loading Jamshedpur map data...', cw / 2, ch / 2);
+    return;
+  }
+
+  const { scale, ox, oy } = fullMapProj;
+  const sx = (x) => ox + x * scale;
+  const sy = (z) => oy + z * scale;
+
+  // GPS route dashed line + target beacon
+  if (lastGps) {
+    fmCtx.save();
+    fmCtx.setLineDash([7, 6]);
+    fmCtx.strokeStyle = 'rgba(34,211,238,0.82)';
+    fmCtx.lineWidth = 2.2;
+    fmCtx.beginPath();
+    fmCtx.moveTo(sx(lastCarX), sy(lastCarZ));
+    fmCtx.lineTo(sx(lastGps.x), sy(lastGps.z));
+    fmCtx.stroke();
+    fmCtx.restore();
+
+    fmCtx.strokeStyle = '#22d3ee';
+    fmCtx.lineWidth = 2.5;
+    fmCtx.beginPath();
+    fmCtx.arc(sx(lastGps.x), sy(lastGps.z), 10, 0, Math.PI * 2);
+    fmCtx.stroke();
+    fmCtx.fillStyle = 'rgba(34,211,238,0.22)';
+    fmCtx.fill();
+  }
+
+  // 6 Portfolio district pins
+  for (const d of DISTRICT_META) {
+    const px = sx(d.px);
+    const py = sy(d.pz);
+    fmCtx.fillStyle = d.accent;
+    fmCtx.beginPath();
+    fmCtx.arc(px, py, 6.2, 0, Math.PI * 2);
+    fmCtx.fill();
+    fmCtx.strokeStyle = '#07111b';
+    fmCtx.lineWidth = 2;
+    fmCtx.stroke();
+  }
+
+  // Player chevron
+  fmCtx.save();
+  fmCtx.translate(sx(lastCarX), sy(lastCarZ));
+  fmCtx.rotate(-lastCarYaw);
+  fmCtx.fillStyle = '#ffffff';
+  fmCtx.strokeStyle = '#07111b';
+  fmCtx.lineWidth = 2;
+  fmCtx.beginPath();
+  fmCtx.moveTo(0, -10);
+  fmCtx.lineTo(7, 7);
+  fmCtx.lineTo(0, 3.5);
+  fmCtx.lineTo(-7, 7);
+  fmCtx.closePath();
+  fmCtx.fill();
+  fmCtx.stroke();
+  fmCtx.restore();
+}
+
+function openMapModal() {
+  if (!mapModal) return;
+  if (!mapModal.open) mapModal.showModal();
+  renderFullMap();
+}
+
+const minimapOpenBtn = document.getElementById('minimap-open');
+if (minimapOpenBtn) {
+  minimapOpenBtn.addEventListener('click', () => openMapModal());
+}
+if (mapClose) {
+  mapClose.addEventListener('click', () => mapModal.close());
+}
+if (mapModal) {
+  mapModal.addEventListener('click', (e) => {
+    if (e.target === mapModal) mapModal.close();
+  });
+}
+if (fullMap) {
+  fullMap.addEventListener('click', (e) => {
+    if (!radarData) return;
+    const rect = fullMap.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * fullMap.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * fullMap.height;
+    const { scale, ox, oy, minX, maxX, minZ, maxZ } = fullMapProj;
+    const wx = Math.max(minX, Math.min(maxX, (cx - ox) / scale));
+    const wz = Math.max(minZ, Math.min(maxZ, (cy - oy) / scale));
+
+    if (e.shiftKey) {
+      if (mapModal && mapModal.open) mapModal.close();
+      enterDriveMode();
+      if (engine) engine.teleport_to_xz(wx, wz, 0);
+      showToast(`Fast-traveled to ${zoneName(wx, wz, -1)}`);
+      return;
+    }
+
+    lastGps = { x: wx, z: wz };
+    if (engine) engine.set_gps_target(wx, wz);
+    renderFullMap();
+    const distKm = (Math.hypot(wx - lastCarX, wz - lastCarZ) / 1000).toFixed(1);
+    showToast(`GPS set · ${zoneName(wx, wz, -1)} (${distKm} km)`);
+  });
+}
+
+function renderMinimap(carX, carZ, carYaw, activeId, dyn, gps) {
   const w = minimap.width;
   const h = minimap.height;
   const cx = w * 0.5;
   const cy = h * 0.5;
-  const scale = w / 138; // island maps cleanly inside circle
+  const halfView = 620; // ±620m zoomed city radar
+  const scale = cx / halfView;
 
   mmCtx.clearRect(0, 0, w, h);
-
-  // Coastal water backdrop
-  mmCtx.fillStyle = '#071420';
+  mmCtx.fillStyle = '#09131e';
   mmCtx.fillRect(0, 0, w, h);
 
-  // Island slab
-  const half = 68 * scale;
-  mmCtx.fillStyle = '#111b29';
-  mmCtx.fillRect(cx - half, cy - half, half * 2, half * 2);
+  if (radarData) {
+    const minVx = carX - halfView - 80;
+    const maxVx = carX + halfView + 80;
+    const minVz = carZ - halfView - 80;
+    const maxVz = carZ + halfView + 80;
+    const sx = (x) => cx + (x - carX) * scale;
+    const sy = (z) => cy + (z - carZ) * scale;
 
-  // Perimeter ring road
-  const ring = 48.5 * scale;
-  mmCtx.strokeStyle = '#253244';
-  mmCtx.lineWidth = 10.4 * scale;
-  mmCtx.strokeRect(cx - ring, cy - ring, ring * 2, ring * 2);
-
-  // Main N-S and E-W boulevards
-  mmCtx.fillStyle = '#253244';
-  mmCtx.fillRect(cx - 5.8 * scale, cy - 53 * scale, 11.6 * scale, 106 * scale);
-  mmCtx.fillRect(cx - 53 * scale, cy - 5.8 * scale, 106 * scale, 11.6 * scale);
-
-  // Roundabout
-  mmCtx.beginPath();
-  mmCtx.arc(cx, cy, 15 * scale, 0, Math.PI * 2);
-  mmCtx.fill();
-
-  mmCtx.fillStyle = '#14332a';
-  mmCtx.beginPath();
-  mmCtx.arc(cx, cy, 5.8 * scale, 0, Math.PI * 2);
-  mmCtx.fill();
-
-  // Subtle radar ring outline
-  mmCtx.strokeStyle = 'rgba(34,211,238,0.22)';
-  mmCtx.lineWidth = 2;
-  mmCtx.beginPath();
-  mmCtx.arc(cx, cy, 15 * scale, 0, Math.PI * 2);
-  mmCtx.stroke();
-
-  // Diagonal spurs
-  mmCtx.strokeStyle = '#253244';
-  mmCtx.lineWidth = 9 * scale;
-  mmCtx.beginPath();
-  mmCtx.moveTo(cx, cy);
-  mmCtx.lineTo(cx - 23 * scale, cy - 23 * scale);
-  mmCtx.moveTo(cx, cy);
-  mmCtx.lineTo(cx + 23 * scale, cy - 23 * scale);
-  mmCtx.stroke();
-
-  // Dynamic knockable cones (first 18 * 2 floats)
-  if (dyn && dyn.length >= 36) {
-    mmCtx.fillStyle = '#f97316';
-    for (let i = 0; i < 18; i++) {
-      const px = cx + dyn[i * 2] * scale;
-      const py = cy + dyn[i * 2 + 1] * scale;
-      mmCtx.fillRect(px - 2, py - 2, 4, 4);
-    }
-    // Uncollected boost crystals (next 10 * 3 floats)
-    for (let i = 0; i < 10; i++) {
-      const base = 36 + i * 3;
-      if (dyn[base + 2] > 0.5) continue;
-      const px = cx + dyn[base] * scale;
-      const py = cy + dyn[base + 1] * scale;
-      mmCtx.fillStyle = '#22d3ee';
+    // Parks
+    mmCtx.fillStyle = '#133128';
+    for (const poly of radarData.parks || []) {
+      if (poly.length < 3) continue;
       mmCtx.beginPath();
-      mmCtx.arc(px, py, 3.8, 0, Math.PI * 2);
+      mmCtx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
+      for (let i = 1; i < poly.length; i++) mmCtx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
+      mmCtx.closePath();
       mmCtx.fill();
+    }
+
+    // Lakes
+    mmCtx.fillStyle = '#124e6e';
+    for (const wt of radarData.waters || []) {
+      if (wt[0] !== 1) continue;
+      const pts = wt[2];
+      if (!pts || pts.length < 3) continue;
+      mmCtx.beginPath();
+      mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+      for (let i = 1; i < pts.length; i++) mmCtx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+      mmCtx.closePath();
+      mmCtx.fill();
+    }
+
+    // Rivers
+    mmCtx.lineCap = 'round';
+    mmCtx.lineJoin = 'round';
+    mmCtx.strokeStyle = '#17628a';
+    for (const wt of radarData.waters || []) {
+      if (wt[0] !== 0) continue;
+      const pts = wt[2];
+      if (!pts || pts.length < 2) continue;
+      mmCtx.lineWidth = Math.max(2, wt[1] * 2.0 * scale);
+      mmCtx.beginPath();
+      mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+      for (let i = 1; i < pts.length; i++) mmCtx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+      mmCtx.stroke();
+    }
+
+    // Local galis culled via 512m spatial buckets
+    if (localGrid) {
+      const gx0 = Math.floor(minVx / RADAR_CELL);
+      const gx1 = Math.floor(maxVx / RADAR_CELL);
+      const gz0 = Math.floor(minVz / RADAR_CELL);
+      const gz1 = Math.floor(maxVz / RADAR_CELL);
+      mmCtx.strokeStyle = '#253447';
+      mmCtx.lineWidth = Math.max(1.2, 5.2 * scale);
+      mmCtx.beginPath();
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const list = localGrid.get(`${gx},${gz}`);
+          if (!list) continue;
+          for (let i = 0; i < list.length; i++) {
+            const pts = list[i];
+            mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+            for (let j = 1; j < pts.length; j++) {
+              mmCtx.lineTo(sx(pts[j][0]), sy(pts[j][1]));
+            }
+          }
+        }
+      }
+      mmCtx.stroke();
+    }
+
+    // Main arterial roads
+    const clsColors = ['#6b7f96', '#556a82', '#3f536a', '#314256'];
+    const clsW = [14, 11.5, 9.2, 7.2];
+    for (let c = 3; c >= 0; c--) {
+      mmCtx.strokeStyle = clsColors[c];
+      mmCtx.lineWidth = Math.max(1.8, clsW[c] * scale);
+      mmCtx.beginPath();
+      for (const r of radarData.roads || []) {
+        if (r[0] !== c) continue;
+        const pts = r[2];
+        if (!pts || pts.length < 2) continue;
+        mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+        for (let i = 1; i < pts.length; i++) mmCtx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+      }
+      mmCtx.stroke();
     }
   }
 
-  // 6 District pins
-  for (const d of DISTRICT_META) {
-    const px = cx + d.px * scale;
-    const py = cy + d.pz * scale;
-    if (activeId === d.id) {
-      mmCtx.strokeStyle = d.accent;
-      mmCtx.lineWidth = 3;
-      mmCtx.beginPath();
-      mmCtx.arc(px, py, 11, 0, Math.PI * 2);
-      mmCtx.stroke();
-    }
-    mmCtx.fillStyle = d.accent;
+  // Subtle range ring
+  mmCtx.strokeStyle = 'rgba(34,211,238,0.16)';
+  mmCtx.lineWidth = 1.5;
+  mmCtx.beginPath();
+  mmCtx.arc(cx, cy, cx * 0.52, 0, Math.PI * 2);
+  mmCtx.stroke();
+
+  // GPS route line + target marker
+  if (gps) {
+    const gx = cx + (gps.x - carX) * scale;
+    const gy = cy + (gps.z - carZ) * scale;
+    mmCtx.save();
+    mmCtx.setLineDash([6, 5]);
+    mmCtx.strokeStyle = 'rgba(34,211,238,0.85)';
+    mmCtx.lineWidth = 2.2;
     mmCtx.beginPath();
-    mmCtx.arc(px, py, 6.2, 0, Math.PI * 2);
+    mmCtx.moveTo(cx, cy);
+    mmCtx.lineTo(gx, gy);
+    mmCtx.stroke();
+    mmCtx.restore();
+
+    const ang = Math.atan2(gy - cy, gx - cx);
+    const maxR = cx - 10;
+    const distPx = Math.hypot(gx - cx, gy - cy);
+    const tx = distPx > maxR ? cx + Math.cos(ang) * maxR : gx;
+    const ty = distPx > maxR ? cy + Math.sin(ang) * maxR : gy;
+    mmCtx.fillStyle = '#22d3ee';
+    mmCtx.beginPath();
+    mmCtx.arc(tx, ty, 5.2, 0, Math.PI * 2);
     mmCtx.fill();
     mmCtx.strokeStyle = '#071019';
     mmCtx.lineWidth = 2;
     mmCtx.stroke();
   }
 
-  // Player sports coupe arrow
-  const px = cx + carX * scale;
-  const py = cy + carZ * scale;
+  // Dynamic knockable cones (18 * 2 floats) + uncollected boost crystals (20 * 3 floats)
+  if (dyn && dyn.length >= 36) {
+    mmCtx.fillStyle = '#f97316';
+    for (let i = 0; i < 18; i++) {
+      const dx = dyn[i * 2] - carX;
+      const dz = dyn[i * 2 + 1] - carZ;
+      if (Math.abs(dx) > halfView || Math.abs(dz) > halfView) continue;
+      mmCtx.fillRect(cx + dx * scale - 2, cy + dz * scale - 2, 4, 4);
+    }
+    const maxTok = Math.min(20, Math.floor((dyn.length - 36) / 3));
+    mmCtx.fillStyle = '#22d3ee';
+    for (let i = 0; i < maxTok; i++) {
+      const base = 36 + i * 3;
+      if (dyn[base + 2] > 0.5) continue;
+      const dx = dyn[base] - carX;
+      const dz = dyn[base + 1] - carZ;
+      if (Math.abs(dx) > halfView || Math.abs(dz) > halfView) continue;
+      mmCtx.beginPath();
+      mmCtx.arc(cx + dx * scale, cy + dz * scale, 3.8, 0, Math.PI * 2);
+      mmCtx.fill();
+    }
+  }
+
+  // 6 Portfolio district pins (clamped to radar edge when far away)
+  for (const d of DISTRICT_META) {
+    const dx = d.px - carX;
+    const dz = d.pz - carZ;
+    let px = cx + dx * scale;
+    let py = cy + dz * scale;
+    const distPx = Math.hypot(px - cx, py - cy);
+    const maxR = cx - 9;
+    const onEdge = distPx > maxR;
+    if (onEdge) {
+      const ang = Math.atan2(py - cy, px - cx);
+      px = cx + Math.cos(ang) * maxR;
+      py = cy + Math.sin(ang) * maxR;
+    }
+    if (activeId === d.id) {
+      mmCtx.strokeStyle = d.accent;
+      mmCtx.lineWidth = 3;
+      mmCtx.beginPath();
+      mmCtx.arc(px, py, 10, 0, Math.PI * 2);
+      mmCtx.stroke();
+    }
+    mmCtx.fillStyle = d.accent;
+    mmCtx.globalAlpha = onEdge ? 0.78 : 1;
+    mmCtx.beginPath();
+    mmCtx.arc(px, py, onEdge ? 4.4 : 6, 0, Math.PI * 2);
+    mmCtx.fill();
+    mmCtx.globalAlpha = 1;
+    mmCtx.strokeStyle = '#071019';
+    mmCtx.lineWidth = 1.8;
+    mmCtx.stroke();
+  }
+
+  // Player sports coupe arrow centered
   mmCtx.save();
-  mmCtx.translate(px, py);
+  mmCtx.translate(cx, cy);
   mmCtx.rotate(-carYaw);
   mmCtx.fillStyle = '#ffffff';
+  mmCtx.strokeStyle = '#071019';
+  mmCtx.lineWidth = 1.6;
   mmCtx.beginPath();
-  mmCtx.moveTo(0, -11);
-  mmCtx.lineTo(8, 8);
-  mmCtx.lineTo(0, 4);
-  mmCtx.lineTo(-8, 8);
+  mmCtx.moveTo(0, -10);
+  mmCtx.lineTo(7, 7);
+  mmCtx.lineTo(0, 3.5);
+  mmCtx.lineTo(-7, 7);
   mmCtx.closePath();
   mmCtx.fill();
+  mmCtx.stroke();
   mmCtx.restore();
 }
 
 function zoneName(x, z, activeId) {
-  if (activeId >= 0) return DISTRICT_META[activeId].label;
-  if (Math.hypot(x, z) < 16) return 'Central Plaza';
-  if (Math.abs(x) > 41 || Math.abs(z) > 41) return 'Coastal Ring';
-  if (z < -16) return 'North Grid';
-  if (z > 16) return 'South Commons';
-  if (x > 16) return 'East Campus';
-  if (x < -16) return 'West Harbor';
-  return 'Downtown';
+  if (activeId >= 0 && DISTRICT_META[activeId]) {
+    return `${DISTRICT_META[activeId].area} · ${DISTRICT_META[activeId].label}`;
+  }
+  if (radarData && radarData.anchors && radarData.anchors.length) {
+    let bestName = 'Jamshedpur';
+    let bestD = Infinity;
+    for (const a of radarData.anchors) {
+      const dist = Math.hypot(x - a.x, z - a.z);
+      if (dist < bestD) {
+        bestD = dist;
+        bestName = a.name;
+      }
+    }
+    return bestName;
+  }
+  return 'Sakchi';
 }
 
 function resizeCanvas() {
@@ -1103,15 +1581,33 @@ function applyDeepLink() {
 
 async function boot() {
   try {
-    bootFill.style.width = '42%';
-    bootLabel.textContent = 'Loading WebAssembly binary';
-    await init('/pkg/portfolio_wasm_bg.wasm?v=10');
+    bootFill.style.width = '24%';
+    bootLabel.textContent = 'Loading WebAssembly & Jamshedpur street data';
+    const [, binRes, radarRes] = await Promise.all([
+      init('/pkg/portfolio_wasm_bg.wasm?v=13'),
+      fetch('/jamshedpur.bin?v=13'),
+      fetch('/radar.json?v=13'),
+    ]);
+    if (!binRes.ok) throw new Error(`jamshedpur.bin HTTP ${binRes.status}`);
+    if (!radarRes.ok) throw new Error(`radar.json HTTP ${radarRes.status}`);
 
-    bootFill.style.width = '76%';
-    bootLabel.textContent = 'Building coastal island geometry';
+    bootFill.style.width = '64%';
+    bootLabel.textContent = 'Parsing 641 OpenStreetMap tiles';
+    const [binBuf, parsedRadar] = await Promise.all([
+      binRes.arrayBuffer(),
+      radarRes.json(),
+    ]);
+    radarData = parsedRadar;
+    initRadarStructures(radarData);
+
+    bootFill.style.width = '84%';
+    bootLabel.textContent = 'Building Sakchi & Jamshedpur WebGL2 scene';
     engine = new GameEngine('gl-canvas');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     engine.set_reduced_motion(reduced);
+    const tileCount = engine.load_city_data(new Uint8Array(binBuf));
+    console.info(`RITESH.CITY loaded ${tileCount} Jamshedpur tiles`);
+
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 180));
@@ -1137,7 +1633,7 @@ async function boot() {
     applyDeepLink();
 
     bootFill.style.width = '100%';
-    bootLabel.textContent = 'Ready to drive';
+    bootLabel.textContent = 'Ready to drive Jamshedpur';
     requestAnimationFrame(() => bootScreen.classList.add('hidden'));
 
     let prev = performance.now();
@@ -1154,6 +1650,7 @@ async function boot() {
     let prevCones = -1;
     let prevZone = '';
     let prevHead = '';
+    let prevMood = -1;
     let prevPadId = -99;
 
     const tick = (now) => {
@@ -1187,7 +1684,8 @@ async function boot() {
         }
       }
 
-      if (!drawer.open) {
+      const modalOpen = Boolean(drawer.open || (mapModal && mapModal.open));
+      if (!modalOpen) {
         const up = keys.has('KeyW') || keys.has('ArrowUp') || touch.gas;
         const down = keys.has('KeyS') || keys.has('ArrowDown') || touch.brake;
         const left = keys.has('KeyA') || keys.has('ArrowLeft') || touch.left;
@@ -1220,6 +1718,12 @@ async function boot() {
       const evWall = Math.round(h[15]);
       const thr = h[16];
       const heading = `${String(Math.round(h[18])).padStart(3, '0')}°`;
+      const moodIdx = h.length > 19 ? Math.round(h[19]) : 0;
+      const gpsActive = h.length > 22 && h[22] > 0.5;
+      lastCarX = carX;
+      lastCarZ = carZ;
+      lastCarYaw = carYaw;
+      lastGps = gpsActive ? { x: h[20], z: h[21] } : null;
 
       // Audio & haptic feedback events
       audio.update(kmh, thr, drifting, boostActive);
@@ -1266,6 +1770,10 @@ async function boot() {
         prevCones = conesHit;
         hudCones.textContent = String(conesHit);
       }
+      if (moodIdx !== prevMood) {
+        prevMood = moodIdx;
+        if (moodLabel) moodLabel.textContent = MOOD_NAMES[moodIdx] || 'Dusk';
+      }
       boostFill.style.transform = `scaleX(${Math.max(0, Math.min(1, boostCharge)).toFixed(3)})`;
 
       const zName = zoneName(carX, carZ, activeId);
@@ -1279,11 +1787,12 @@ async function boot() {
       }
       if (frameCount % 8 === 0) {
         telDraws.textContent = String(engine.draw_call_count());
+        telTris.textContent = engine.triangle_count().toLocaleString();
       }
 
       // Active drive-in pad prompt
       activeDistrictId = activeId;
-      const showPad = started && activeId >= 0 && !drawer.open;
+      const showPad = started && activeId >= 0 && !modalOpen;
       if (showPad && prevPadId !== activeId) {
         prevPadId = activeId;
         const d = DISTRICT_META[activeId];
@@ -1298,8 +1807,8 @@ async function boot() {
         padPrompt.hidden = true;
       }
 
-      // 3D world-projected district pin tags (skip work on title screen / open drawer)
-      if (started && !drawer.open) {
+      // 3D world-projected district pin tags (skip work on title screen / open drawer / map modal)
+      if (started && !modalOpen) {
         const pins = engine.get_world_pins();
         const vw = window.innerWidth;
         const vh = window.innerHeight;
@@ -1309,7 +1818,7 @@ async function boot() {
           const sx = pins[i * 4];
           const sy = pins[i * 4 + 1];
           const dist = Math.round(pins[i * 4 + 3]);
-          const vis = pins[i * 4 + 2] > 0.5 && activeId !== i && dist < 85;
+          const vis = pins[i * 4 + 2] > 0.5 && activeId !== i && dist < 420;
           const pEl = pinEls[i];
           pEl.btn.classList.toggle('visible', vis);
           if (vis) {
@@ -1324,7 +1833,7 @@ async function boot() {
         // Throttle minimap canvas redraws to 30Hz on coarse mobile screens
         if (!isCoarsePointer || frameCount % 2 === 0) {
           const dyn = engine.get_dynamic_map_state();
-          renderMinimap(carX, carZ, carYaw, activeId, dyn);
+          renderMinimap(carX, carZ, carYaw, activeId, dyn, lastGps);
         }
       }
 

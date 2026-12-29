@@ -34,11 +34,11 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=12" />
+    <link rel="stylesheet" href="/styles.css?v=13" />
   </head>
   <body>
     <!-- Full-viewport pure Rust + WebGL2 + WebAssembly canvas -->
-    <canvas id="gl-canvas" aria-label="Interactive 3D coastal city driving portfolio"></canvas>
+    <canvas id="gl-canvas" aria-label="Interactive 3D Jamshedpur driving portfolio"></canvas>
 
     <!-- Subtle loading veil -->
     <div id="boot-screen" class="boot-screen" aria-live="polite">
@@ -46,13 +46,13 @@
         <span class="boot-r">R</span><span class="boot-k">K</span>
       </div>
       <div class="boot-bar"><span id="boot-fill"></span></div>
-      <p id="boot-label" class="boot-label">Compiling coastal district shaders</p>
+      <p id="boot-label" class="boot-label">Loading Jamshedpur street map</p>
     </div>
 
     <!-- WebGL fallback notice -->
     <div id="webgl-error" class="webgl-error" hidden>
       <h2 id="webgl-error-title">WebGL2 required</h2>
-      <p id="webgl-error-desc">This 3D driving portfolio runs on WebGL2 and WebAssembly. Use the quick directory below or open in a modern browser.</p>
+      <p id="webgl-error-desc">This 3D Jamshedpur driving portfolio runs on WebGL2 and WebAssembly. Use the quick directory below or open in a modern browser.</p>
       <button type="button" id="fallback-browse" class="btn btn-primary">Browse Projects</button>
     </div>
 
@@ -65,7 +65,7 @@
         </button>
         <div class="stat-pill" title="Boost crystals collected">
           <span class="stat-diamond" aria-hidden="true"></span>
-          <span id="hud-tokens" class="mono">0/10</span>
+          <span id="hud-tokens" class="mono">0/20</span>
         </div>
         <div class="stat-pill stat-cones" title="Traffic cones knocked">
           <span class="stat-cone" aria-hidden="true"></span>
@@ -76,12 +76,20 @@
       <nav class="hud-nav" aria-label="Portfolio navigation">
         <div class="nav-primary">
           <button type="button" class="nav-pill active" data-action="drive">Drive</button>
+          <button type="button" class="nav-pill" data-action="map">Map</button>
           <button type="button" class="nav-pill" data-action="work">Work</button>
           <button type="button" class="nav-pill" data-action="about">About</button>
           <button type="button" class="nav-pill" data-action="contact">Contact</button>
         </div>
         <span class="nav-sep" aria-hidden="true"></span>
         <div class="nav-utils">
+          <button type="button" class="nav-pill nav-util" data-action="mood" title="Cycle sky mood (T)" aria-label="Cycle time of day">
+            <svg class="hud-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M10 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-8.8 8.8-1.4 1.4m0-11.6 1.4 1.4m8.8 8.8 1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span class="util-text" id="mood-label">Dusk</span> <kbd>T</kbd>
+          </button>
           <button type="button" class="nav-pill nav-util" data-action="cam" title="Cycle camera (C)" aria-label="Cycle camera">
             <svg class="hud-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h2.1l1-1.5h4.8l1 1.5h2.1A1.5 1.5 0 0 1 17 7.5v7A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5v-7Z" stroke="currentColor" stroke-width="1.6"/>
@@ -109,7 +117,7 @@
             </svg>
             <span class="util-text" id="fs-label">Full</span> <kbd>F</kbd>
           </button>
-          <button type="button" class="nav-pill nav-util" data-action="reset" title="Reset car (R)" aria-label="Reset car">
+          <button type="button" class="nav-pill nav-util" data-action="reset" title="Reset to Sakchi (R)" aria-label="Reset car">
             <svg class="hud-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M4.5 9.5a5.5 5.5 0 1 1 1.3 4M4.5 9.5V5.8m0 3.7h3.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -122,18 +130,18 @@
     <!-- 3D world-projected district pin layer -->
     <div id="pin-layer" class="pin-layer" aria-hidden="true"></div>
 
-    <!-- Title screen floating over live animated dusk city -->
+    <!-- Title screen floating over live animated real Jamshedpur -->
     <section id="title-overlay" class="title-overlay" aria-label="Welcome to RITESH.CITY">
       <div class="title-card">
-        <p class="eyebrow">Bhubaneswar · Rust + WebGL2 + WebAssembly</p>
+        <p class="eyebrow">Real Jamshedpur · 11,093 OSM Roads · Rust + WebGL2</p>
         <h1 class="hero-title">RITESH<span class="dot">.</span>CITY</h1>
         <p class="hero-lead">
-          Ritesh Kumar, Software Engineer. Drive the coastal dusk island to visit shipped platforms,
-          ML pipelines, and open-source districts, or browse straight from the menu.
+          Drive through real Sakchi, Bistupur, Mango, Dimna Lake, Telco, Adityapur, Jubilee Park,
+          and Marine Drive — streamed from OpenStreetMap in pure Rust + WebGL2 + WebAssembly.
         </p>
         <div class="title-actions">
           <button type="button" id="btn-drive" class="btn btn-primary">
-            Drive
+            Drive Jamshedpur
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
@@ -147,10 +155,11 @@
           </button>
         </div>
         <div class="key-row" aria-label="Driving controls">
-          <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Drive</span>
+          <span><kbd>WASD</kbd> Drive</span>
           <span><kbd>Space</kbd> Drift</span>
           <span><kbd>Shift</kbd> Boost</span>
-          <span><kbd>E</kbd> Enter</span>
+          <span><kbd>Tab</kbd> City Map</span>
+          <span><kbd>T</kbd> Sky Mood</span>
           <span><kbd>F</kbd> Fullscreen</span>
         </div>
       </div>
@@ -168,14 +177,14 @@
       </button>
     </div>
 
-    <!-- Bottom-left GTA-style circular radar minimap -->
-    <aside id="minimap-wrap" class="minimap-wrap" aria-label="District minimap">
-      <div class="minimap-frame">
+    <!-- Bottom-left GTA-style live rotating Jamshedpur radar minimap -->
+    <aside id="minimap-wrap" class="minimap-wrap" aria-label="Jamshedpur radar minimap">
+      <div class="minimap-frame" id="minimap-open" title="Open full Jamshedpur map (Tab)">
         <canvas id="minimap" width="320" height="320"></canvas>
         <span id="compass-n" class="compass-n">N</span>
       </div>
       <div class="minimap-meta">
-        <span id="zone-label" class="zone-label">Central Plaza</span>
+        <span id="zone-label" class="zone-label">Sakchi</span>
         <span id="heading-label" class="mono">000°</span>
       </div>
     </aside>
@@ -201,7 +210,7 @@
       </div>
     </aside>
 
-    <!-- Multi-touch driving controls (auto-shown on mobile / coarse-pointer devices) -->
+    <!-- Multi-touch driving controls -->
     <div id="touch-controls" class="touch-controls" aria-label="Touch driving controls">
       <div id="touch-steer" class="touch-group touch-steer">
         <button type="button" class="touch-btn touch-arrow" data-touch="left" aria-label="Steer left">◀</button>
@@ -216,6 +225,27 @@
         <button type="button" class="touch-btn touch-gas" data-touch="gas" aria-label="Accelerate">GAS</button>
       </div>
     </div>
+
+    <!-- Full-City Interactive Jamshedpur GPS Map -->
+    <dialog id="map-modal" class="map-modal" aria-label="Jamshedpur full city map">
+      <div class="map-head">
+        <div>
+          <p class="drawer-eyebrow" style="margin:0">Jamshedpur · 14.4 km × 14.4 km</p>
+          <h2 class="map-title">Click anywhere to GPS-route or fast-travel</h2>
+        </div>
+        <button type="button" id="map-close" class="drawer-close">Close</button>
+      </div>
+      <div class="map-body">
+        <canvas id="full-map" width="900" height="700"></canvas>
+        <div class="map-sidebar">
+          <div class="map-section-title">Portfolio Districts</div>
+          <div id="map-districts" class="map-chip-list"></div>
+          <div class="map-section-title" style="margin-top:14px">Jamshedpur Areas</div>
+          <div id="map-areas" class="map-chip-list"></div>
+          <p class="map-credit">© OpenStreetMap contributors (ODbL) · Click map to drop GPS beacon</p>
+        </div>
+      </div>
+    </dialog>
 
     <!-- In-world slide-out portfolio drawer -->
     <dialog id="drawer" class="drawer" aria-label="Portfolio details">
@@ -234,6 +264,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="/main.js?v=12"></script>
+    <script type="module" src="/main.js?v=13"></script>
   </body>
 </html>

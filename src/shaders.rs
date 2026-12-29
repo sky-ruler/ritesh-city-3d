@@ -1,5 +1,6 @@
-//! GLSL ES 3.00 shaders for RITESH.CITY coastal twilight open-world driving engine.
-//! Spec-safe: ascending smoothstep edges everywhere, zero early-Z discard.
+//! GLSL ES 3.00 shaders for RITESH.CITY Jamshedpur open-world driving engine.
+//! Supports 3 live time-of-day moods (0 = Coastal Dusk, 1 = Vice City Sunset, 2 = Midnight Neon),
+//! distant Dalma Hills silhouette, animated river/lake water, and spec-safe ascending smoothsteps.
 
 pub const SKY_VERT: &str = r#"#version 300 es
 precision highp float;
@@ -25,6 +26,7 @@ precision highp float;
 in vec2 v_uv;
 uniform float u_aspect;
 uniform float u_cam_yaw;
+uniform float u_mood; // 0 = Coastal Dusk, 1 = Vice City Sunset, 2 = Midnight Neon
 
 out vec4 fragColor;
 
@@ -36,32 +38,66 @@ float hash12(vec2 p) {
 
 void main() {
     vec2 uv = v_uv;
+
     vec3 zenith  = vec3(0.012, 0.025, 0.048);
     vec3 midsky  = vec3(0.032, 0.068, 0.105);
     vec3 horizon = vec3(0.32, 0.14, 0.068);
-    vec3 ocean   = vec3(0.015, 0.036, 0.055);
+    vec3 sun_tint = vec3(1.15, 0.68, 0.34);
+    vec3 glow_tint = vec3(0.85, 0.36, 0.12);
+    float star_amt = 0.75;
 
-    float h_up = smoothstep(0.42, 0.98, uv.y);
-    vec3 sky = mix(horizon, midsky, smoothstep(0.40, 0.64, uv.y));
-    sky = mix(sky, zenith, h_up);
-    vec3 col = mix(ocean, sky, smoothstep(0.36, 0.44, uv.y));
+    if (u_mood > 0.5 && u_mood < 1.5) {
+        // Vice City tropical sunset
+        zenith    = vec3(0.048, 0.026, 0.105);
+        midsky    = vec3(0.24, 0.072, 0.145);
+        horizon   = vec3(0.72, 0.24, 0.11);
+        sun_tint  = vec3(1.35, 0.78, 0.32);
+        glow_tint = vec3(1.0, 0.28, 0.42);
+        star_amt  = 0.22;
+    } else if (u_mood >= 1.5) {
+        // Midnight neon
+        zenith    = vec3(0.006, 0.011, 0.024);
+        midsky    = vec3(0.014, 0.026, 0.052);
+        horizon   = vec3(0.042, 0.075, 0.115);
+        sun_tint  = vec3(0.72, 0.86, 1.0);
+        glow_tint = vec3(0.14, 0.44, 0.62);
+        star_amt  = 1.25;
+    }
 
-    // Low setting coastal sun that shifts subtly with camera heading
-    float sun_x = fract(0.72 - u_cam_yaw * 0.16);
-    vec2 sd = (uv - vec2(sun_x, 0.47)) * vec2(u_aspect, 1.0);
+    vec3 ocean = vec3(0.012, 0.028, 0.044);
+    vec3 sky = mix(horizon, midsky, smoothstep(0.42, 0.66, uv.y));
+    sky = mix(sky, zenith, smoothstep(0.46, 0.98, uv.y));
+    vec3 col = mix(ocean, sky, smoothstep(0.38, 0.46, uv.y));
+
+    // Sun or Moon shifting subtly with camera heading
+    float sun_x = fract(0.68 - u_cam_yaw * 0.15915);
+    float sun_y = u_mood >= 1.5 ? 0.66 : (u_mood > 0.5 ? 0.50 : 0.48);
+    vec2 sd = (uv - vec2(sun_x, sun_y)) * vec2(u_aspect, 1.0);
     float d = length(sd);
-    float sun_glow = exp(-d * d * 8.5);
-    float sun_disc = 1.0 - smoothstep(0.052, 0.062, d);
-    col += vec3(0.85, 0.36, 0.12) * sun_glow * 0.55;
-    col += vec3(1.15, 0.68, 0.34) * sun_disc * 0.85;
+    float sun_glow = exp(-d * d * (u_mood >= 1.5 ? 18.0 : 8.2));
+    float sun_disc = 1.0 - smoothstep(0.046, 0.056, d);
+    col += glow_tint * sun_glow * 0.58;
+    col += sun_tint * sun_disc * 0.88;
 
-    // Subtle filmic starfield high in twilight zenith
-    vec2 star_cell = floor(uv * vec2(u_aspect * 120.0, 120.0));
+    // Distant Dalma Hills silhouette along horizon (higher when looking North/NE)
+    float az = u_cam_yaw + (uv.x - 0.5) * 1.45;
+    float north_bias = 0.55 + 0.45 * cos(az - 0.45);
+    float ridge = 0.445 + north_bias * (
+        0.024 * sin(az * 3.1 + 0.4) +
+        0.013 * sin(az * 7.4 - 1.2) +
+        0.006 * sin(az * 16.0)
+    );
+    float hill_mask = 1.0 - smoothstep(ridge - 0.004, ridge + 0.004, uv.y);
+    float ground_mask = smoothstep(0.40, 0.435, uv.y);
+    vec3 hill_col = mix(vec3(0.018, 0.026, 0.038), horizon * 0.28, 0.35);
+    col = mix(col, hill_col, hill_mask * ground_mask * 0.92);
+
+    // Subtle filmic starfield in zenith
+    vec2 star_cell = floor(uv * vec2(u_aspect * 128.0, 128.0));
     float st = hash12(star_cell);
-    float star_mask = smoothstep(0.9965, 0.999, st) * smoothstep(0.56, 0.85, uv.y);
-    col += vec3(0.65, 0.82, 0.96) * star_mask;
+    float star_mask = smoothstep(0.9962, 0.999, st) * smoothstep(0.56, 0.86, uv.y);
+    col += vec3(0.72, 0.86, 1.0) * star_mask * star_amt;
 
-    // Dither against banding
     col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
     fragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);
 }
@@ -104,6 +140,8 @@ in float v_emit;
 
 uniform vec3 u_camera_pos;
 uniform vec3 u_car_pos;
+uniform float u_mood;
+uniform float u_time;
 
 out vec4 fragColor;
 
@@ -121,37 +159,65 @@ void main() {
     vec3 V = normalize(u_camera_pos - v_world_pos);
     float dist = length(u_camera_pos - v_world_pos);
 
-    // Coastal dusk key light + cool teal sky hemisphere fill
     vec3 L_sun = normalize(vec3(0.55, 0.42, -0.72));
     vec3 L_rim = normalize(vec3(-0.6, 0.5, 0.6));
+
+    vec3 sun_col = vec3(1.18, 0.66, 0.34);
+    vec3 sky_col = vec3(0.18, 0.36, 0.50);
+    vec3 fog_a   = vec3(0.030, 0.052, 0.080);
+    vec3 fog_b   = vec3(0.22, 0.10, 0.055);
+    float emit_mul = 1.38;
+
+    if (u_mood > 0.5 && u_mood < 1.5) {
+        // Vice City Sunset
+        sun_col = vec3(1.42, 0.64, 0.38);
+        sky_col = vec3(0.32, 0.18, 0.34);
+        fog_a   = vec3(0.085, 0.038, 0.095);
+        fog_b   = vec3(0.42, 0.14, 0.12);
+        emit_mul = 1.55;
+    } else if (u_mood >= 1.5) {
+        // Midnight Neon
+        sun_col = vec3(0.36, 0.48, 0.68);
+        sky_col = vec3(0.08, 0.16, 0.28);
+        fog_a   = vec3(0.012, 0.022, 0.042);
+        fog_b   = vec3(0.024, 0.052, 0.082);
+        emit_mul = 1.85;
+    }
 
     float diff_sun = max(dot(N, L_sun), 0.0);
     float diff_rim = max(dot(N, L_rim), 0.0);
     float sky_hemi = N.y * 0.5 + 0.5;
-    float spec = pow(max(dot(N, normalize(L_sun + V)), 0.0), 42.0);
+    float spec = pow(max(dot(N, normalize(L_sun + V)), 0.0), 40.0);
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
 
-    vec3 sun_col = vec3(1.22, 0.68, 0.36);
-    vec3 sky_col = vec3(0.18, 0.38, 0.52);
-    vec3 gnd_col = vec3(0.05, 0.05, 0.07);
-
-    vec3 ambient = mix(gnd_col, sky_col, sky_hemi) * 0.85;
-    vec3 lit = v_col * (ambient + sun_col * diff_sun * 1.15 + vec3(0.24, 0.54, 0.68) * diff_rim * 0.35);
+    vec3 gnd_col = vec3(0.045, 0.048, 0.065);
+    vec3 ambient = mix(gnd_col, sky_col, sky_hemi) * 0.90;
+    vec3 lit = v_col * (ambient + sun_col * diff_sun * 1.1 + vec3(0.22, 0.52, 0.68) * diff_rim * 0.32);
     lit += sun_col * spec * (0.14 * (1.0 - step(0.1, v_emit)));
-    lit += vec3(0.22, 0.65, 0.78) * fresnel * 0.09;
+    lit += vec3(0.22, 0.65, 0.78) * fresnel * 0.08;
 
-    // Soft dynamic headlight illumination on nearby geometry
-    vec3 to_car = v_world_pos - u_car_pos;
-    float car_d2 = dot(to_car, to_car);
-    lit += v_col * vec3(0.95, 0.78, 0.55) * exp(-car_d2 * 0.018) * 0.25;
+    // Animated water shimmer when v_emit < -0.5 (reserved for river/lake chunk geometry)
+    if (v_emit < -0.5) {
+        float w1 = sin(v_world_pos.x * 0.085 + u_time * 1.35 + v_world_pos.z * 0.05);
+        float w2 = cos(v_world_pos.z * 0.11 - u_time * 1.05 + v_world_pos.x * 0.035);
+        float ripple = (w1 + w2) * 0.5;
+        vec3 base_w = u_mood > 0.5 && u_mood < 1.5 ? vec3(0.025, 0.075, 0.125) : vec3(0.015, 0.058, 0.095);
+        float sheen = smoothstep(0.35, 1.0, ripple) * 0.22;
+        lit = base_w + sun_col * sheen * (0.55 + fresnel * 0.85) + sky_col * 0.28;
+    } else {
+        // Dynamic car headlight illumination on nearby streets/buildings
+        vec3 to_car = v_world_pos - u_car_pos;
+        float car_d2 = dot(to_car, to_car);
+        lit += v_col * vec3(0.95, 0.80, 0.58) * exp(-car_d2 * 0.009) * 0.32;
+        // Emissive windows, lamps, lane dashes, headlights, arches
+        lit += v_col * v_emit * emit_mul;
+    }
 
-    // Self-emissive neon windows, lamps, beacon strips, headlights, brake lights
-    lit += v_col * v_emit * 1.35;
-
-    // Atmospheric coastal dusk distance fog
-    float fog_f = smoothstep(32.0, 128.0, dist);
-    vec3 fog_col = mix(vec3(0.032, 0.055, 0.082), vec3(0.24, 0.11, 0.055), smoothstep(-0.2, 0.8, -normalize(v_world_pos - u_camera_pos).z));
-    vec3 col = mix(lit, fog_col, fog_f * 0.82);
+    // Smooth expansive city horizon fog
+    float fog_f = smoothstep(140.0, 680.0, dist);
+    vec3 dir = normalize(v_world_pos - u_camera_pos);
+    vec3 fog_col = mix(fog_a, fog_b, smoothstep(-0.2, 0.85, -dir.z));
+    vec3 col = mix(lit, fog_col, fog_f * 0.86);
 
     col = aces_tonemap(col);
     col = pow(col, vec3(1.0 / 2.2));
@@ -183,7 +249,7 @@ in vec2 v_uv;
 
 uniform vec3 u_color;
 uniform float u_alpha;
-uniform float u_kind; // 0 = soft radial pool, 1 = pulsing drive-in ring, 2 = headlight cone
+uniform float u_kind; // 0 = soft radial pool, 1 = pulsing pad ring, 2 = headlight cone
 uniform float u_time;
 
 out vec4 fragColor;
@@ -205,7 +271,6 @@ void main() {
         float core  = fall(0.0, 0.86, d) * 0.24;
         mask = clamp(outer * 0.95 + pulse * 0.48 + core, 0.0, 1.0);
     } else {
-        // Tapered forward headlight cone projected onto asphalt
         float forward = smoothstep(-0.98, 0.78, -p.y);
         float spread = mix(0.28, 0.98, clamp((-p.y + 1.0) * 0.5, 0.0, 1.0));
         float beam = fall(0.18, spread, abs(p.x));
@@ -219,7 +284,6 @@ void main() {
 pub const PARTICLE_VERT: &str = r#"#version 300 es
 precision highp float;
 
-// Dynamic particle attribute: (px, py, pz, life_and_size_packed)
 layout(location = 0) in vec4 a_pos_life;
 layout(location = 1) in vec4 a_col_size;
 
