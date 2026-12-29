@@ -33,10 +33,10 @@ const KNOWN_ROUTES = new Set([
   '/about',
   '/lab',
   '/contact',
-  '/work/electricity-forecasting',
-  '/work/iter-wallah',
-  '/work/iter-social-connect',
-  '/work/ritesh-one-oss',
+  '/work/precislide',
+  '/work/algorithm-arena-v2',
+  '/work/household-electricity-forecasting',
+  '/work/botkeep',
 ]);
 
 function setSecurityHeaders(res) {

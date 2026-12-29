@@ -2,19 +2,20 @@ import init, { GameEngine } from '/pkg/portfolio_wasm.js';
 import {
   SITE,
   PROJECTS,
+  MORE_PROJECTS,
   CAPABILITIES,
   TIMELINE,
   SKILL_GROUPS,
   PRINCIPLES,
-} from '/data.js';
+} from '/data.js?v=12';
 
 const DISTRICT_META = [
   {
     id: 0,
-    label: '01 Power Forecast',
+    label: PROJECTS[0].zoneTitle,
     title: PROJECTS[0].title,
     kicker: PROJECTS[0].category,
-    accent: '#22d3ee',
+    accent: PROJECTS[0].accent,
     px: 0,
     pz: -28,
     kind: 'project',
@@ -22,10 +23,10 @@ const DISTRICT_META = [
   },
   {
     id: 1,
-    label: '02 Iter Wallah',
+    label: PROJECTS[1].zoneTitle,
     title: PROJECTS[1].title,
     kicker: PROJECTS[1].category,
-    accent: '#d97736',
+    accent: PROJECTS[1].accent,
     px: 28,
     pz: 0,
     kind: 'project',
@@ -33,10 +34,10 @@ const DISTRICT_META = [
   },
   {
     id: 2,
-    label: '03 Social Connect',
+    label: PROJECTS[2].zoneTitle,
     title: PROJECTS[2].title,
     kicker: PROJECTS[2].category,
-    accent: '#10b981',
+    accent: PROJECTS[2].accent,
     px: 0,
     pz: 28,
     kind: 'project',
@@ -44,10 +45,10 @@ const DISTRICT_META = [
   },
   {
     id: 3,
-    label: '04 Ritesh.one & OSS',
+    label: PROJECTS[3].zoneTitle,
     title: PROJECTS[3].title,
     kicker: PROJECTS[3].category,
-    accent: '#cbd5e1',
+    accent: PROJECTS[3].accent,
     px: -28,
     pz: 0,
     kind: 'project',
@@ -443,21 +444,39 @@ function renderWorkDrawer() {
         <div class="card-actions">
           <button type="button" class="btn btn-primary btn-sm" data-open-project="${esc(p.slug)}">Open Case Study</button>
           <button type="button" class="btn btn-ghost btn-sm" data-drive-district="${distId}">Drive Here</button>
+          ${p.liveUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(p.liveUrl)}" target="_blank" rel="noopener noreferrer">Live ↗</a>` : ''}
         </div>
       </article>
     `;
   }).join('');
 
+  const moreCards = MORE_PROJECTS.map((m) => `
+    <article class="district-card" style="--card-accent:${esc(m.accent)}">
+      <div class="card-top">
+        <span class="card-badge">${esc(m.category)}</span>
+      </div>
+      <h3 class="card-title">${esc(m.name)}</h3>
+      <p class="card-desc">${esc(m.summary)}</p>
+      <div class="chip-row">
+        ${m.stack.map((s) => `<span class="chip">${esc(s)}</span>`).join('')}
+      </div>
+      <div class="card-actions">
+        <a class="btn btn-ghost btn-sm" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        ${m.liveUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(m.liveUrl)}" target="_blank" rel="noopener noreferrer">Live Demo ↗</a>` : ''}
+      </div>
+    </article>
+  `).join('');
+
   drawerBody.innerHTML = `
-    <p class="drawer-eyebrow">Coastal City Directory</p>
-    <h2 class="drawer-title">Six districts, four shipped builds.</h2>
-    <p class="drawer-sub">Jump straight into a case study or teleport your car in front of any district arch to explore in 3D.</p>
+    <p class="drawer-eyebrow">Verified from github.com/sky-ruler</p>
+    <h2 class="drawer-title">Four flagship districts, six more repos.</h2>
+    <p class="drawer-sub">Every project, stack, and metric below is audited directly from public GitHub source code. Drive to any arch in 3D or inspect the full archive.</p>
     <div class="district-grid">
       ${cards}
       <article class="district-card" style="--card-accent:#ec8f52">
         <div class="card-top"><span class="card-badge">Northwest · Night Garage</span></div>
         <h3 class="card-title">About Ritesh Kumar</h3>
-        <p class="card-desc">Background, GSSoC open-source work, stack, and engineering principles.</p>
+        <p class="card-desc">B.Tech CSE at ITER (SOA), systems/full-stack/ML focus, verified timeline, and stack.</p>
         <div class="card-actions">
           <button type="button" class="btn btn-ghost btn-sm" data-open-view="about">Read Bio</button>
           <button type="button" class="btn btn-ghost btn-sm" data-drive-district="4">Drive Here</button>
@@ -473,6 +492,13 @@ function renderWorkDrawer() {
         </div>
       </article>
     </div>
+
+    <div class="drawer-section" style="margin-top:28px">
+      <h3>More Verified Repositories</h3>
+      <div class="district-grid">
+        ${moreCards}
+      </div>
+    </div>
   `;
 }
 
@@ -480,11 +506,12 @@ function renderProjectDrawer(p) {
   const prev = PROJECTS[(p.index + PROJECTS.length - 1) % PROJECTS.length];
   const next = PROJECTS[(p.index + 1) % PROJECTS.length];
   drawerBody.innerHTML = `
-    <p class="drawer-eyebrow" style="color:${esc(p.accent)}">District ${esc(p.num)} · ${esc(p.category)}</p>
+    <p class="drawer-eyebrow" style="color:${esc(p.accent)}">District ${esc(p.num)} · ${esc(p.category)} · ${esc(p.role)}</p>
     <h2 class="drawer-title">${esc(p.title)}</h2>
     <p class="drawer-sub">${esc(p.summary)}</p>
     <div class="card-actions" style="margin-bottom:14px">
-      <a class="btn btn-primary btn-sm" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.ctaLabel)}</a>
+      ${p.liveUrl ? `<a class="btn btn-primary btn-sm" href="${esc(p.liveUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.liveLabel || 'Live Site')} ↗</a>` : ''}
+      <a class="btn ${p.liveUrl ? 'btn-ghost' : 'btn-primary'} btn-sm" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.ctaLabel)}</a>
       <button type="button" class="btn btn-ghost btn-sm" data-drive-district="${p.index}">Drive to Arch</button>
       <button type="button" class="btn btn-ghost btn-sm" data-open-view="work">All Districts</button>
     </div>
@@ -530,9 +557,10 @@ function renderAboutDrawer() {
   drawerBody.innerHTML = `
     <p class="drawer-eyebrow" style="color:var(--copper-bright)">Northwest District · Night Garage</p>
     <h2 class="drawer-title">${esc(SITE.name)}</h2>
-    <p class="drawer-sub">Software Engineer based in ${esc(SITE.location)}. I build data-driven web platforms, time-series forecasting models, and campus community tools. Active contributor in open-source ecosystems like GirlScript Summer of Code.</p>
+    <p class="drawer-sub">B.Tech CSE student at ITER, Siksha "O" Anusandhan (SOA), based in ${esc(SITE.location)}. I build Linux systems tooling (C11, C++20, Rust), single-binary Go services, full-stack web platforms (React 19, Next.js 16, Express 5), and reproducible ML pipelines. This portfolio itself runs as pure Rust + WebGL2 + WebAssembly.</p>
     <div class="card-actions" style="margin-bottom:20px">
       <button type="button" class="btn btn-primary btn-sm" data-open-view="work">Explore Projects</button>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/sky-ruler/ritesh-city-3d" target="_blank" rel="noopener noreferrer">Portfolio Source ↗</a>
       <button type="button" class="btn btn-ghost btn-sm" data-drive-district="4">Drive to Garage</button>
     </div>
 
