@@ -102,6 +102,8 @@ NEIGHBORHOODS = [
     ("RVS Academy", 22.84379, 86.23213),
     ("DAV Bistupur", 22.79721, 86.17662),
     ("DAV Patel Nagar", 22.80722, 86.21726),
+    ("RVS Courtyard", 22.84423, 86.23255),
+    ("DAV Heritage", 22.79722, 86.17701),
 ]
 
 

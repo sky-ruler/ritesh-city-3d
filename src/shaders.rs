@@ -276,8 +276,37 @@ void main() {
     float emit_add = max(v_emit, 0.0);
     vec3 win_glow = vec3(0.0);
 
-    if (v_emit < -2.5) {
-        // Procedural multi-storey architectural facade with crisp scaled windows & mullions
+    if (v_emit < -5.5) {
+        // Organic campus lawn / golden-green Jamshedpur maidaan turf
+        float p1 = sin(v_world_pos.x * 0.16 + sin(v_world_pos.z * 0.11)) * cos(v_world_pos.z * 0.14);
+        float p2 = hash12(floor(v_world_pos.xz * 4.5));
+        float patch_m = smoothstep(-0.35, 0.55, p1) * 0.18 + p2 * 0.07;
+        albedo = albedo * (0.86 + patch_m);
+        emit_add = 0.0;
+    } else if (v_emit < -4.5) {
+        // Concrete courtyard expansion-joint slabs & interlocking paver subtle micro-grain
+        vec2 slab_uv = v_world_pos.xz * 0.28;
+        vec2 sf = fract(slab_uv);
+        float seam = 1.0 - smoothstep(0.0, 0.045, min(min(sf.x, 1.0 - sf.x), min(sf.y, 1.0 - sf.y)));
+        float tile_jit = (hash12(floor(slab_uv)) - 0.5) * 0.09;
+        float grain = (hash12(floor(v_world_pos.xz * 12.0)) - 0.5) * 0.035;
+        albedo = albedo * (1.0 + tile_jit + grain - seam * 0.26);
+        emit_add = 0.0;
+    } else if (v_emit < -3.5) {
+        // Real Indian school corridor vertical steel safety grille bars + transom rails
+        float u = abs(N.x) > abs(N.z) ? v_world_pos.z : v_world_pos.x;
+        float v = v_world_pos.y;
+        float bar_x = fract(u * 4.8);
+        float bar_y = fract(v * 0.92);
+        float vert_bar = 1.0 - smoothstep(0.08, 0.22, min(bar_x, 1.0 - bar_x));
+        float rail_bar = 1.0 - smoothstep(0.03, 0.10, min(bar_y, 1.0 - bar_y));
+        float grille = clamp(vert_bar * 0.92 + rail_bar * 0.95, 0.0, 1.0);
+        // Dark shaded open corridor interior peeking behind crisp light steel bars
+        vec3 interior = mix(vec3(0.11, 0.11, 0.10), vec3(0.32, 0.29, 0.20), step(0.45, fract(u * 0.22)));
+        albedo = mix(interior, albedo, grille);
+        emit_add = 0.0;
+    } else if (v_emit < -2.5) {
+        // Procedural multi-storey architectural facade with crisp scaled windows & white mullions
         float is_side = 1.0 - step(0.65, abs(N.y));
         if (is_side > 0.5) {
             float u = abs(N.x) > abs(N.z) ? v_world_pos.z : v_world_pos.x;
@@ -285,12 +314,15 @@ void main() {
             float fx = fract(u * 0.42);
             float fy = fract((v - 0.6) * 0.36);
             float win_mask = step(0.24, fx) * step(fx, 0.76) * step(0.28, fy) * step(fy, 0.78) * step(1.4, v);
+            float mull = (1.0 - step(0.035, abs(fx - 0.50))) + (1.0 - step(0.04, abs(fy - 0.53)));
+            mull = clamp(mull, 0.0, 1.0) * win_mask;
             vec2 cell = vec2(floor(u * 0.42), floor((v - 0.6) * 0.36));
             float h = hash12(cell + floor(v_world_pos.xz * 0.08));
             float slab = 1.0 - smoothstep(0.0, 0.11, fy);
-            vec3 glass_day = mix(vec3(0.08, 0.14, 0.22), sky_col * 0.34, 0.45);
-            albedo = mix(albedo * (1.0 - slab * 0.18), glass_day, win_mask * 0.88);
-            float lit_on = step(0.58, h) * night_win * win_mask;
+            vec3 glass_day = mix(vec3(0.05, 0.11, 0.18), sky_col * 0.36, 0.48);
+            albedo = mix(albedo * (1.0 - slab * 0.20), glass_day, win_mask * 0.90);
+            albedo = mix(albedo, vec3(0.76, 0.75, 0.72), mull * 0.65);
+            float lit_on = step(0.58, h) * night_win * win_mask * (1.0 - mull * 0.7);
             win_glow = mix(vec3(0.95, 0.72, 0.38), vec3(0.45, 0.82, 0.96), step(0.86, h)) * lit_on * 1.15;
             albedo *= 0.95 + hash12(floor(vec2(u, v) * 3.8)) * 0.09;
         } else {
@@ -303,12 +335,20 @@ void main() {
         float wear = sin(v_world_pos.x * 0.12 + v_world_pos.z * 0.12) * 0.006;
         albedo = albedo + vec3(grain + wear);
         emit_add = 0.0;
+    } else if (v_emit >= 0.0 && v_emit < 0.05) {
+        // Subtle architectural stucco micro-grain strictly on vertical walls (keeps terrain & car paint crisp!)
+        if (abs(N.y) < 0.45) {
+            float u = abs(N.x) > abs(N.z) ? v_world_pos.z : v_world_pos.x;
+            float plaster = (hash12(floor(vec2(u, v_world_pos.y) * 5.2)) - 0.5) * 0.024;
+            albedo = max(albedo + vec3(plaster), vec3(0.0));
+        }
     }
 
-    vec3 ambient = mix(gnd_col, sky_col, sky_hemi) * (u_mood < 0.5 ? 0.62 : 0.85);
-    vec3 lit = albedo * (ambient + sun_col * diff_sun * 0.92 + sky_col * diff_rim * 0.22);
-    lit += sun_col * spec * (u_mood < 0.5 ? 0.08 : 0.14) * (1.0 - step(0.1, emit_add));
-    lit += sky_col * fresnel * (u_mood < 0.5 ? 0.04 : 0.07);
+    vec3 ambient = mix(gnd_col, sky_col, sky_hemi) * (u_mood < 0.5 ? 0.58 : 0.85);
+    vec3 lit = albedo * (ambient + sun_col * diff_sun * 0.96 + sky_col * diff_rim * 0.24);
+    float is_glass = (v_emit < -2.5 && v_emit > -3.5) ? 1.0 : 0.0;
+    lit += sun_col * spec * ((u_mood < 0.5 ? 0.08 : 0.14) + is_glass * 0.22) * (1.0 - step(0.1, emit_add));
+    lit += sky_col * fresnel * ((u_mood < 0.5 ? 0.04 : 0.07) + is_glass * 0.12);
     lit += win_glow;
 
     if (v_emit < -0.5 && v_emit > -1.5) {

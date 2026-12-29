@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=16';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=17';
 import {
   SITE,
   PROJECTS,
@@ -1252,6 +1252,8 @@ function populateMapSidebar() {
           'RVS Academy': [15.0, 52.0, -0.18],
           'DAV Bistupur': [-14.0, -96.0, -2.74],
           'DAV Patel Nagar': [0.5, -59.0, -2.72],
+          'RVS Courtyard': [0, 11.5, -3.00],
+          'DAV Heritage': [0, 0, 1.736],
         };
         const off = heroOffsets[a.name] || [0, 22, 0];
         const tx = a.x + off[0];
@@ -1732,10 +1734,10 @@ async function boot() {
     bootFill.style.width = '20%';
     bootLabel.textContent = 'Loading WebAssembly, Dalma Hills terrain & skyline';
     const [, terrRes, skyRes, radarRes] = await Promise.all([
-      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=16' }),
+      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=17' }),
       fetch('/terrain.bin?v=15'),
       fetch('/skyline.bin?v=15'),
-      fetch('/radar.json?v=16'),
+      fetch('/radar.json?v=17'),
     ]);
     if (!terrRes.ok) throw new Error(`terrain.bin HTTP ${terrRes.status}`);
     if (!skyRes.ok) throw new Error(`skyline.bin HTTP ${skyRes.status}`);
