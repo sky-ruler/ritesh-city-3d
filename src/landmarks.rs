@@ -9,6 +9,7 @@
 //!   - Real-life Jamshedpur school campuses: RVS Academy (Dimna Rd, Mango),
 //!     DAV Public School (Contractors Area, Bistupur), and DAV Patel Nagar
 
+use crate::collision::{Circle, Colliders, Obb};
 use crate::math::Vec3;
 use crate::mesh::MeshBuilder;
 use crate::terrain::Terrain;
@@ -94,6 +95,17 @@ pub fn build_hero_landmarks(terrain: &Terrain) -> MeshBuilder {
     build_dav_patel_nagar(&mut m, terrain);
 
     m
+}
+
+/// Focus-mode landmark builder: builds the photo-matched D.A.V. Public School, Bistupur
+/// campus AND returns solid OBB + Circle colliders for every wing, heritage rotunda,
+/// compound wall segment, gate pillar, guard cabin, yellow school bus, flagpole, and tree trunk
+/// (leaving the 13.0m Road No. 4 gate wide open and physically drivable!).
+pub fn build_focus_landmarks(terrain: &Terrain) -> (MeshBuilder, Colliders) {
+    let mut m = MeshBuilder::new();
+    let mut col = Colliders::new();
+    build_dav_bistupur_solid(&mut m, &mut col, terrain);
+    (m, col)
 }
 
 fn build_dimna_dam(m: &mut MeshBuilder, terrain: &Terrain) {
@@ -340,6 +352,24 @@ impl<'a> CampusFrame<'a> {
         m.add_cylinder(self.pt(lx, ly, lz), rb, rt, h, segs, col, 0.0);
     }
 
+    #[inline]
+    fn obb(&self, col: &mut Colliders, lx: f32, lz: f32, sx: f32, sz: f32) {
+        let (wx, wz) = self.world_xz(lx, lz);
+        col.obbs.push(Obb::from_yaw(wx, wz, self.yaw, sx * 0.5, sz * 0.5));
+    }
+
+    #[inline]
+    fn obb_rot(&self, col: &mut Colliders, lx: f32, lz: f32, sx: f32, sz: f32, local_yaw: f32) {
+        let (wx, wz) = self.world_xz(lx, lz);
+        col.obbs.push(Obb::from_yaw(wx, wz, self.yaw + local_yaw, sx * 0.5, sz * 0.5));
+    }
+
+    #[inline]
+    fn circle(&self, col: &mut Colliders, lx: f32, lz: f32, r: f32) {
+        let (wx, wz) = self.world_xz(lx, lz);
+        col.circles.push(Circle { cx: wx, cz: wz, r });
+    }
+
     /// Organic branching tropical campus tree (Neem, Banyan, Rain Tree — zero flat cones!).
     fn organic_tree(&self, m: &mut MeshBuilder, lx: f32, lz: f32, scale: f32, seed: u32) {
         let (wx, wz) = self.world_xz(lx, lz);
@@ -559,6 +589,8 @@ impl<'a> CampusFrame<'a> {
     }
 
     /// Compound boundary wall with rhythmic pilasters and real individual vertical wrought-iron bars!
+    /// Supports arbitrary wall angles (e.g. DAV Bistupur's angled East wall along real OSM street).
+    #[allow(clippy::too_many_arguments)]
     fn iron_boundary_wall(
         &self,
         m: &mut MeshBuilder,
@@ -570,31 +602,52 @@ impl<'a> CampusFrame<'a> {
         pillar: [f32; 3],
         iron: [f32; 3],
     ) {
-        let len = (x1 - x0).hypot(z1 - z0);
+        self.iron_boundary_wall_solid(m, None, x0, z0, x1, z1, wall, pillar, iron);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn iron_boundary_wall_solid(
+        &self,
+        m: &mut MeshBuilder,
+        mut col: Option<&mut Colliders>,
+        x0: f32,
+        z0: f32,
+        x1: f32,
+        z1: f32,
+        wall: [f32; 3],
+        pillar: [f32; 3],
+        iron: [f32; 3],
+    ) {
+        let dx = x1 - x0;
+        let dz = z1 - z0;
+        let len = dx.hypot(dz);
         if len < 1.0 {
             return;
         }
-        let along_x = (x1 - x0).abs() >= (z1 - z0).abs();
+        // In add_box_yaw, local +X rotates by (cy, -sy), so local_yaw = atan2(-dz, dx) aligns +X with (dx, dz)!
+        let local_yaw = (-dz).atan2(dx);
         let mx = (x0 + x1) * 0.5;
         let mz = (z0 + z1) * 0.5;
-        let sx = if along_x { len } else { 0.42 };
-        let sz = if along_x { 0.42 } else { len };
-        // Solid lower masonry wall + coping ledge
-        self.b(m, mx, 0.35, mz, sx, 2.0, sz, wall, 0.0);
-        self.b(m, mx, 1.42, mz, sx + 0.16, 0.16, sz + 0.16, pillar, 0.0);
+        // Solid lower masonry wall + coping ledge (sunk into ground for zero floating!)
+        self.b_rot(m, mx, 0.35, mz, len, 2.1, 0.44, local_yaw, wall, 0.0);
+        self.b_rot(m, mx, 1.46, mz, len + 0.16, 0.16, 0.58, local_yaw, pillar, 0.0);
         // Horizontal iron top & bottom fence rails
-        self.b(m, mx, 2.38, mz, if along_x { len } else { 0.10 }, 0.09, if along_x { 0.10 } else { len }, iron, 0.0);
-        self.b(m, mx, 1.66, mz, if along_x { len } else { 0.10 }, 0.08, if along_x { 0.10 } else { len }, iron, 0.0);
+        self.b_rot(m, mx, 2.38, mz, len, 0.09, 0.10, local_yaw, iron, 0.0);
+        self.b_rot(m, mx, 1.66, mz, len, 0.08, 0.10, local_yaw, iron, 0.0);
         // Procedural fine vertical iron picket grille between wall coping and top rail
-        self.b(m, mx, 2.00, mz, if along_x { len } else { 0.06 }, 0.85, if along_x { 0.06 } else { len }, [0.22, 0.24, 0.27], -4.0);
+        self.b_rot(m, mx, 2.00, mz, len, 0.85, 0.06, local_yaw, [0.22, 0.24, 0.27], -4.0);
+
+        if let Some(c) = col.as_deref_mut() {
+            self.obb_rot(c, mx, mz, len + 0.3, 0.65, local_yaw);
+        }
 
         let posts = (len / 7.2).ceil() as i32;
         for i in 0..=posts {
             let t = i as f32 / posts.max(1) as f32;
-            let px = x0 + (x1 - x0) * t;
-            let pz = z0 + (z1 - z0) * t;
-            self.b(m, px, 0.92, pz, 0.72, 3.1, 0.72, pillar, 0.0);
-            self.b(m, px, 2.55, pz, 0.92, 0.22, 0.92, [0.84, 0.82, 0.79], 0.0);
+            let px = x0 + dx * t;
+            let pz = z0 + dz * t;
+            self.b_rot(m, px, 0.92, pz, 0.72, 3.1, 0.72, local_yaw, pillar, 0.0);
+            self.b_rot(m, px, 2.55, pz, 0.92, 0.22, 0.92, local_yaw, [0.84, 0.82, 0.79], 0.0);
         }
     }
 
@@ -616,19 +669,19 @@ impl<'a> CampusFrame<'a> {
     ) {
         let half = opening * 0.5;
         let iron = [0.09, 0.10, 0.12];
-        // Dark charcoal asphalt approach apron seated flush onto real sloping terrain
-        let hw = (opening + 5.6) * 0.5;
-        let z0 = gz - outward_z * 1.2;
-        let z1 = gz + outward_z * 15.0;
+        // Dark charcoal asphalt approach apron seated flush onto real flat/sloping terrain
+        let hw = (opening + 4.4) * 0.5;
+        let z0 = gz - outward_z * 1.6;
+        let z1 = gz + outward_z * 8.6;
         let (ax, az) = self.world_xz(gx - hw, z0);
         let (bx, bz) = self.world_xz(gx + hw, z0);
         let (cx, cz) = self.world_xz(gx + hw, z1);
         let (dx, dz) = self.world_xz(gx - hw, z1);
-        let apron_col = [0.08, 0.09, 0.11];
-        let ay = self.terrain.height_at(ax, az) + 0.08;
-        let by = self.terrain.height_at(bx, bz) + 0.08;
-        let cy = self.terrain.height_at(cx, cz) + 0.08;
-        let dy = self.terrain.height_at(dx, dz) + 0.08;
+        let apron_col = [0.088, 0.092, 0.100];
+        let ay = self.terrain.height_at(ax, az) + 0.068;
+        let by = self.terrain.height_at(bx, bz) + 0.068;
+        let cy = self.terrain.height_at(cx, cz) + 0.068;
+        let dy = self.terrain.height_at(dx, dz) + 0.068;
         if outward_z > 0.0 {
             m.push_flat_quad_y((dx, dy, dz), (cx, cy, cz), (bx, by, bz), (ax, ay, az), apron_col, -2.0);
         } else {
@@ -1013,6 +1066,11 @@ fn build_rvs_academy(m: &mut MeshBuilder, terrain: &Terrain) {
 ///     pale warm cream walls, deep maroon-terracotta fascia band (`dav_g6.jpg`), round portico columns,
 ///     vertical corridor safety grilles, solar panel farm, rooftop tanks & interlocking paver walkways!
 fn build_dav_bistupur(m: &mut MeshBuilder, terrain: &Terrain) {
+    let mut dummy = Colliders::new();
+    build_dav_bistupur_solid(m, &mut dummy, terrain);
+}
+
+fn build_dav_bistupur_solid(m: &mut MeshBuilder, col: &mut Colliders, terrain: &Terrain) {
     let cf = CampusFrame::new(-2680.0, 825.0, 0.165, terrain);
 
     // Exact photo-matched colors from dav_jd.jpg (Heritage Bldg) & dav_g6.jpg (Modern Wing)
@@ -1027,17 +1085,19 @@ fn build_dav_bistupur(m: &mut MeshBuilder, terrain: &Terrain) {
     let white_trim = [0.88, 0.88, 0.86];
     let gold = [0.90, 0.72, 0.24];
     let paver_tan = [0.54, 0.47, 0.39];
-    let maidaan = [0.34, 0.31, 0.16]; // golden-green sandy assembly field (dav_jd.jpg!)
-    let lawn = [0.07, 0.21, 0.06];
+    let maidaan = [0.26, 0.31, 0.12]; // golden-green sandy assembly field (dav_jd.jpg!)
+    let lawn = [0.07, 0.23, 0.06];
 
-    // Full campus courtyard apron (`emit = -5.0` interlocking concrete paver slabs!)
-    cf.b(m, 9.0, -0.32, -11.5, 142.0, 0.82, 112.0, paver_tan, -5.0);
-    // Big central golden-green sandy assembly ground (`maidaan`, exact dav_jd.jpg!)
-    cf.b(m, 16.5, -0.20, -10.5, 52.0, 0.74, 58.0, maidaan, -6.0);
+    // Full campus courtyard apron (`emit = -5.0` interlocking concrete paver slabs, flush at +0.035m!)
+    cf.b(m, 3.0, -0.365, -11.5, 126.0, 0.80, 110.0, paver_tan, -5.0);
+    // Extended south-east paver wedge matching angled East compound wall
+    cf.b_rot(m, 64.0, -0.365, 18.0, 26.0, 0.80, 52.0, 0.25, paver_tan, -5.0);
+    // Big central golden-green sandy assembly ground (`maidaan`, flush at +0.052m)
+    cf.b(m, 16.5, -0.348, -10.5, 48.0, 0.80, 56.0, maidaan, -6.0);
     // Front lush green entry lawn beside north entry driveway
-    cf.b(m, -20.0, -0.20, -40.0, 30.0, 0.74, 32.0, lawn, -6.0);
-    // Dark asphalt driveway straight from Road No. 4 Gate into quadrangle
-    cf.b(m, -1.0, -0.22, -45.0, 12.5, 0.72, 46.0, [0.09, 0.10, 0.12], -2.0);
+    cf.b(m, -20.0, -0.348, -40.0, 30.0, 0.80, 32.0, lawn, -6.0);
+    // Dark asphalt driveway straight from Road No. 4 Gate into quadrangle (flush at +0.068m)
+    cf.b(m, -1.0, -0.332, -45.0, 12.5, 0.80, 44.0, [0.088, 0.092, 0.100], -2.0);
 
     // =========================================================================
     // A. ICONIC OLD HERITAGE BUILDING (`dav_jd.jpg` — exact OSM `Admin block`!)
@@ -1050,9 +1110,10 @@ fn build_dav_bistupur(m: &mut MeshBuilder, terrain: &Terrain) {
     let hf_h = 4.55_f32;
     let h_top = 0.65 + 2.0 * hf_h;
 
-    // Foundation plinth & main white-grey colonial stucco body
+    // Foundation plinth & main white-grey colonial stucco body (+ SOLID OBB collider)
     cf.b(m, hx, -0.35, hz, hd_x + 0.6, 2.0, hw_z + 0.6, [0.46, 0.45, 0.43], 0.0);
     cf.b(m, hx, 0.65 + hf_h, hz, hd_x, hf_h * 2.0, hw_z, herit_white, 0.0);
+    cf.obb(col, hx, hz, hd_x + 0.5, hw_z + 0.5);
 
     // Horizontal slate-navy molded string courses, beltline & roof cornice
     for ly in [0.65 + hf_h - 0.15, 0.65 + hf_h + 0.18, h_top - 0.35, h_top + 0.75] {
@@ -1086,12 +1147,13 @@ fn build_dav_bistupur(m: &mut MeshBuilder, terrain: &Terrain) {
         }
     }
 
-    // CENTERPIECE: Projecting 2-Storey SEMICIRCULAR Curved Rotunda (`dav_jd.jpg` exact!)
+    // CENTERPIECE: Projecting 2-Storey SEMICIRCULAR Curved Rotunda (`dav_jd.jpg` exact! + SOLID Circle collider)
     let rx = hx + hd_x * 0.5 + 0.2;
     let rz = hz;
     let rad = 5.0_f32;
-    cf.cyl(m, rx, 0.0, rz, rad + 0.3, rad + 0.3, 0.72, 16, [0.46, 0.45, 0.43]);
+    cf.cyl(m, rx, -0.4, rz, rad + 0.3, rad + 0.3, 1.12, 16, [0.46, 0.45, 0.43]);
     cf.cyl(m, rx, 0.65, rz, rad, rad, hf_h * 2.0 + 1.35, 16, herit_white);
+    cf.circle(col, rx, rz, rad + 0.25);
     // Curved slate-navy cornice rings around the rotunda
     for ly in [0.65 + hf_h - 0.15, h_top - 0.10, h_top + 1.32] {
         cf.cyl(m, rx, ly, rz, rad + 0.32, rad + 0.32, 0.24, 16, slate_navy);
@@ -1119,82 +1181,108 @@ fn build_dav_bistupur(m: &mut MeshBuilder, terrain: &Terrain) {
         cf.cyl(m, hx - 2.6, h_top + 2.85, vz, 2.15, 2.15, 0.65, 10, slate_navy);
     }
 
-    // SEMICIRCULAR CONCRETE ASSEMBLY STAGE directly in front of the Heritage Rotunda (`dav_jd.jpg`!)
-    cf.cyl(m, rx + 7.6, -0.20, rz, 5.2, 5.2, 0.95, 16, [0.68, 0.66, 0.62]);
+    // SEMICIRCULAR CONCRETE ASSEMBLY STAGE directly in front of the Heritage Rotunda (+ SOLID Circle collider!)
+    cf.cyl(m, rx + 7.6, -0.25, rz, 5.2, 5.2, 1.00, 16, [0.68, 0.66, 0.62]);
     cf.cyl(m, rx + 7.6, 0.75, rz, 5.35, 5.35, 0.16, 16, slate_navy);
+    cf.circle(col, rx + 7.6, rz, 5.2);
     // Flanking trimmed round shrubs & terracotta pots (`dav_jd.jpg` & `dav_g6.jpg`!)
-    cf.potted_shrub(m, rx + 4.8, 0.0, rz - 7.8, 0.95);
-    cf.potted_shrub(m, rx + 4.8, 0.0, rz + 7.8, 0.95);
-    cf.potted_shrub(m, rx + 6.4, 0.0, rz - 12.2, 0.72);
-    cf.potted_shrub(m, rx + 6.4, 0.0, rz + 12.2, 0.72);
+    for (sx, sz, sr) in [
+        (rx + 4.8, rz - 7.8, 0.95),
+        (rx + 4.8, rz + 7.8, 0.95),
+        (rx + 6.4, rz - 12.2, 0.72),
+        (rx + 6.4, rz + 12.2, 0.72),
+    ] {
+        cf.potted_shrub(m, sx, 0.0, sz, sr);
+        cf.circle(col, sx, sz, sr * 0.75);
+    }
 
     // =========================================================================
     // B. MODERN ACADEMIC WINGS (`dav_g6.jpg` palette: warm cream + deep maroon fascia!)
-    //    Exact Overture satellite quadrangle positions.
+    //    Exact Overture satellite quadrangle positions + SOLID OBB colliders.
     // =========================================================================
-    // West Heritage L-Wing (3 storeys behind Admin Block)
+    // West Heritage L-Wing (2 storeys behind Admin Block)
     cf.rvs_corridor_wing(m, -50.5, 2.0, 74.0, 14.0, 2, 4.2, false, mod_cream, mod_maroon, [0.74, 0.70, 0.56], grille_dark, white_trim, false, true, 1.4);
+    cf.obb(col, -50.5, 2.0, 14.5, 74.5);
     cf.rvs_corridor_wing(m, -33.0, 36.5, 36.0, 13.0, 2, 4.2, true, mod_cream, mod_maroon, [0.74, 0.70, 0.56], grille_dark, white_trim, true, false, 1.4);
+    cf.obb(col, -33.0, 36.5, 36.5, 13.5);
     cf.rooftop_tank(m, -50.5, 0.72 + 8.4 + 0.2, -24.0, [0.88, 0.88, 0.86]);
 
     // South Senior Wing (3 storeys, cream & deep maroon fascia band, rooftop solar array!)
-    cf.rvs_corridor_wing(m, 16.5, 37.0, 64.0, 13.5, 3, 4.0, true, mod_maroon, mod_dark, mod_cream, grille_dark, white_trim, true, false, 1.8);
+    cf.rvs_corridor_wing(m, 16.5, 36.5, 62.0, 13.0, 3, 4.0, true, mod_maroon, mod_dark, mod_cream, grille_dark, white_trim, true, false, 1.8);
+    cf.obb(col, 16.5, 36.5, 62.5, 13.5);
     let sh = 0.72 + 3.0 * 4.0;
     cf.b(m, 16.5, sh + 1.85, 31.2, 14.5, 2.8, 4.2, mod_cream, 0.0);
     cf.b(m, 16.5, sh + 3.35, 31.2, 15.2, 0.52, 4.6, mod_maroon, 0.0);
     cf.draw_text_3d(m, 16.5, sh + 1.85, 29.0, -1.0, "DAV BISTUPUR", 0.20, 0.18, 0.28, gold, 0.25);
     // Rooftop solar panel array on South Senior Wing
     for sx in [-12.0_f32, -5.0, 34.0, 41.0] {
-        cf.b(m, sx, sh + 1.25, 37.0, 5.2, 0.16, 4.2, [0.06, 0.15, 0.34], 0.0);
-        cf.b(m, sx, sh + 0.65, 37.0, 4.6, 1.0, 0.32, [0.38, 0.40, 0.44], 0.0);
+        cf.b(m, sx, sh + 1.25, 36.5, 5.2, 0.16, 4.2, [0.06, 0.15, 0.34], 0.0);
+        cf.b(m, sx, sh + 0.65, 36.5, 4.6, 1.0, 0.32, [0.38, 0.40, 0.44], 0.0);
     }
-    cf.rooftop_tank(m, 34.0, sh + 0.2, 40.5, [0.12, 0.32, 0.56]);
+    cf.rooftop_tank(m, 34.0, sh + 0.2, 40.0, [0.12, 0.32, 0.56]);
 
-    // East Auditorium & Academic Block (3 storeys + round portico columns matching `dav_g6.jpg`!)
-    cf.rvs_corridor_wing(m, 62.5, 1.5, 70.0, 16.0, 3, 4.0, false, mod_cream, mod_maroon, [0.76, 0.72, 0.60], grille_dark, mod_maroon, true, false, 1.8);
-    cf.b(m, 52.8, 6.2, -1.0, 4.8, 0.85, 17.5, mod_maroon, 0.0);
-    for pz in [-7.2_f32, 0.0, 7.2] {
-        cf.cyl(m, 51.0, 0.0, -1.0 + pz, 0.36, 0.34, 6.0, 10, mod_cream);
+    // East Auditorium & Academic Block (pulled slightly west to clear real OSM Way 111977651!)
+    cf.rvs_corridor_wing(m, 55.5, 2.5, 62.0, 14.0, 3, 4.0, false, mod_cream, mod_maroon, [0.76, 0.72, 0.60], grille_dark, mod_maroon, true, false, 1.8);
+    cf.obb(col, 55.5, 2.5, 14.5, 62.5);
+    cf.b(m, 46.8, 6.2, -1.0, 4.6, 0.85, 17.0, mod_maroon, 0.0);
+    for pz in [-7.0_f32, 0.0, 7.0] {
+        cf.cyl(m, 45.2, 0.0, -1.0 + pz, 0.36, 0.34, 6.0, 10, mod_cream);
+        cf.circle(col, 45.2, -1.0 + pz, 0.45);
     }
-    cf.rooftop_tank(m, 62.5, sh + 0.2, 24.0, [0.88, 0.88, 0.86]);
+    cf.rooftop_tank(m, 55.5, sh + 0.2, 22.0, [0.88, 0.88, 0.86]);
 
-    // North-East Annex (shifted east of Road No. 4 gate so sightline stays wide open!)
-    cf.rvs_corridor_wing(m, 36.0, -49.0, 26.0, 13.5, 2, 4.0, true, mod_cream, mod_maroon, mod_cream, grille_dark, slate_navy, false, true, 1.3);
+    // North-East Annex (shifted west/south of Road No. 4 gate so sightline stays wide open!)
+    cf.rvs_corridor_wing(m, 32.0, -49.0, 26.0, 13.0, 2, 4.0, true, mod_cream, mod_maroon, mod_cream, grille_dark, slate_navy, false, true, 1.3);
+    cf.obb(col, 32.0, -49.0, 26.5, 13.5);
 
-    // Central Assembly Flagpole + Basketball Court
+    // Central Assembly Flagpole (+ solid plinth collider) + Basketball Court (+ solid hoop posts)
     cf.tricolor_flagpole(m, 13.5, -13.0, 15.8);
+    cf.obb(col, 13.5, -13.0, 4.0, 4.0);
     cf.basketball_court(m, 22.0, -21.0, 25.0, 14.5);
+    cf.circle(col, 22.0 - 12.9, -21.0, 0.35);
+    cf.circle(col, 22.0 + 12.9, -21.0, 0.35);
 
-    // 2 detailed yellow DAV school buses parked neatly inside north-west bay
+    // 2 detailed yellow DAV school buses parked neatly inside north-west bay (+ SOLID OBB colliders!)
     cf.detailed_school_bus(m, -31.5, -48.0, true, slate_navy);
+    cf.obb(col, -31.5, -48.0, 9.5, 2.7);
     cf.detailed_school_bus(m, -31.5, -53.2, true, slate_navy);
+    cf.obb(col, -31.5, -53.2, 9.5, 2.7);
 
-    // Perimeter compound wall with individual vertical iron fence bars (heritage white & slate-navy!)
-    cf.iron_boundary_wall(m, -61.5, -66.5, -9.0, -66.5, herit_white, slate_navy, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, 7.0, -66.5, 79.0, -66.5, herit_white, slate_navy, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, -61.5, -66.5, -61.5, 44.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, 79.0, -66.5, 79.0, 44.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
-    cf.iron_boundary_wall(m, -61.5, 44.0, 79.0, 44.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    // Perimeter compound wall with SOLID OBB colliders!
+    // Angled East wall hugs 7–9m west of real OSM residential street `Way 111977651`.
+    // North gate opening: x in [-7.5, +5.5] (13.0m wide — physically open and drivable!)
+    cf.iron_boundary_wall_solid(m, Some(col), -61.5, -66.5, -9.0, -66.5, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), 7.0, -66.5, 54.0, -66.5, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), 54.0, -66.5, 61.5, -45.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), 61.5, -45.0, 75.5, 0.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), 75.5, 0.0, 85.5, 44.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), -61.5, -66.5, -61.5, 44.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
+    cf.iron_boundary_wall_solid(m, Some(col), -61.5, 44.0, 85.5, 44.0, herit_white, slate_navy, [0.10, 0.12, 0.14]);
 
     // Grand Road No. 4 Entrance Gate Arch (`DAV BISTUPUR` — heritage white & slate-navy!)
     cf.entrance_gate(m, -1.0, -66.5, 13.0, herit_white, slate_navy, gold, -1.0, "DAV BISTUPUR");
+    // Solid colliders for twin gate pillars + security guard booth (opening remains clear!)
+    cf.obb(col, -1.0 - 7.65, -66.5, 2.35, 2.35);
+    cf.obb(col, -1.0 + 7.65, -66.5, 2.35, 2.35);
+    cf.obb(col, -1.0 + 10.8, -66.5 + 2.2, 3.3, 2.9);
 
-    // Lush organic branching Neem & Banyan heritage trees flanking the Heritage Building (`dav_jd.jpg`!)
+    // Lush organic branching Neem & Banyan heritage trees flanking the Heritage Building (+ SOLID trunk colliders!)
     for (i, &(tx, tz, sc)) in [
         (-42.0, -61.0, 1.55),
         (-22.0, -61.0, 1.38),
         (16.0, -61.0, 1.48),
-        (56.0, -60.0, 1.60),
-        (72.0, -56.0, 1.42),
+        (48.0, -59.0, 1.50),
+        (66.0, -14.0, 1.38),
         (-13.0, -18.5, 1.52), // iconic heritage tree framing left of Heritage Rotunda
         (-13.0, 21.5, 1.45),  // iconic heritage tree framing right of Heritage Rotunda
-        (43.0, 20.0, 1.32),
-        (44.0, -24.0, 1.28),
+        (39.0, 20.0, 1.32),
+        (40.0, -24.0, 1.28),
     ]
     .iter()
     .enumerate()
     {
         cf.organic_tree(m, tx, tz, sc, i as u32 + 37);
+        cf.circle(col, tx, tz, (0.48 * sc).clamp(0.45, 0.85));
     }
 }
 

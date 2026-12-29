@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=17';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=20';
 import {
   SITE,
   PROJECTS,
@@ -13,71 +13,71 @@ const DISTRICT_META = [
   {
     id: 0,
     label: PROJECTS[0].zoneTitle,
-    area: 'Telco',
+    area: 'DAV Gate',
     title: PROJECTS[0].title,
-    kicker: `Telco · ${PROJECTS[0].category}`,
+    kicker: `DAV Bistupur Gate · ${PROJECTS[0].category}`,
     accent: PROJECTS[0].accent,
-    px: 4782.0,
-    pz: 3462.1,
+    px: -2693.2,
+    pz: 751.6,
     kind: 'project',
     slug: PROJECTS[0].slug,
   },
   {
     id: 1,
     label: PROJECTS[1].zoneTitle,
-    area: 'Bistupur',
+    area: 'DAV Heritage',
     title: PROJECTS[1].title,
-    kicker: `Bistupur · ${PROJECTS[1].category}`,
+    kicker: `Heritage Rotunda · ${PROJECTS[1].category}`,
     accent: PROJECTS[1].accent,
-    px: -1919.0,
-    pz: 1347.0,
+    px: -2668.0,
+    pz: 824.0,
     kind: 'project',
     slug: PROJECTS[1].slug,
   },
   {
     id: 2,
     label: PROJECTS[2].zoneTitle,
-    area: 'Dimna Lake',
+    area: 'Inner Circle',
     title: PROJECTS[2].title,
-    kicker: `Dimna Lake · ${PROJECTS[2].category}`,
+    kicker: `Inner Circle Rd · ${PROJECTS[2].category}`,
     accent: PROJECTS[2].accent,
-    px: 4371.5,
-    pz: -6111.5,
+    px: -2507.2,
+    pz: 614.4,
     kind: 'project',
     slug: PROJECTS[2].slug,
   },
   {
     id: 3,
     label: PROJECTS[3].zoneTitle,
-    area: 'Sakchi',
+    area: 'Kharkai Link',
     title: PROJECTS[3].title,
-    kicker: `Sakchi · ${PROJECTS[3].category}`,
+    kicker: `Kharkai Link Rd · ${PROJECTS[3].category}`,
     accent: PROJECTS[3].accent,
-    px: 0.0,
-    pz: 0.0,
+    px: -2927.8,
+    pz: 570.9,
     kind: 'project',
     slug: PROJECTS[3].slug,
   },
   {
     id: 4,
     label: 'About Ritesh',
-    area: 'Jubilee Park',
+    area: 'P&M Mall Rd',
     title: 'About & Stack',
-    kicker: 'Jubilee Park · Night Garage',
+    kicker: 'P&M Hi-Tech · Bistupur',
     accent: '#ec8f52',
-    px: -1221.2,
-    pz: -545.5,
+    px: -2751.8,
+    pz: 1214.6,
     kind: 'about',
   },
   {
     id: 5,
     label: 'Contact Beacon',
-    area: 'Adityapur',
+    area: 'TMH North',
     title: 'Contact & Links',
-    kicker: 'Adityapur · Radio Tower',
+    kicker: 'Outer Circle · Bistupur',
     accent: '#38bdf8',
-    px: -5069.3,
-    pz: 2181.9,
+    px: -2427.9,
+    pz: 538.2,
     kind: 'contact',
   },
 ];
@@ -1083,10 +1083,10 @@ function buildFullMapBase(cw, ch) {
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(cw, py); ctx.stroke();
   }
 
-  // Parks
-  ctx.fillStyle = '#133128';
-  for (const poly of radarData.parks || []) {
-    if (poly.length < 3) continue;
+  // Grass, parks, pitches & forest turf
+  ctx.fillStyle = '#183d25';
+  for (const poly of radarData.grass || radarData.parks || []) {
+    if (!poly || poly.length < 3) continue;
     ctx.beginPath();
     ctx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
     for (let i = 1; i < poly.length; i++) ctx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
@@ -1094,60 +1094,41 @@ function buildFullMapBase(cw, ch) {
     ctx.fill();
   }
 
-  // Lakes & reservoirs
-  ctx.fillStyle = '#124e6e';
-  for (const w of radarData.waters || []) {
-    if (w[0] !== 1) continue;
-    const pts = w[2];
-    if (!pts || pts.length < 3) continue;
+  // Water (Kharkai River edge + G Town Club swimming pool)
+  ctx.fillStyle = '#14628c';
+  for (const poly of radarData.water || []) {
+    if (!poly || poly.length < 3) continue;
     ctx.beginPath();
-    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+    ctx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
+    for (let i = 1; i < poly.length; i++) ctx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
     ctx.closePath();
     ctx.fill();
   }
 
-  // Rivers & streams (Subarnarekha, Kharkai, Dimna Jhor)
+  // Exact road-cleared building footprints
+  ctx.fillStyle = 'rgba(148,163,184,0.22)';
+  for (const b of radarData.buildings || []) {
+    ctx.fillRect(sx(b[0] - b[2] * 0.5), sy(b[1] - b[3] * 0.5), Math.max(1.2, b[2] * scale), Math.max(1.2, b[3] * scale));
+  }
+
+  // Exact OSM streets & roads (`[cls, pts]`)
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#17628a';
-  for (const w of radarData.waters || []) {
-    if (w[0] !== 0) continue;
-    const pts = w[2];
-    if (!pts || pts.length < 2) continue;
-    ctx.lineWidth = Math.max(1.2, w[1] * 2.2 * scale);
-    ctx.beginPath();
-    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
-    ctx.stroke();
-  }
-
-  // All real residential galis & local streets
-  ctx.strokeStyle = 'rgba(100,116,139,0.28)';
-  ctx.lineWidth = 0.7;
-  ctx.beginPath();
-  for (const pts of radarData.local || []) {
-    if (pts.length < 2) continue;
-    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
-  }
-  ctx.stroke();
-
-  // Main arterial roads (tertiary -> trunk)
   const clsStyle = [
-    ['#64748b', 2.4], // trunk/motorway
-    ['#4f647d', 2.0], // primary
-    ['#3b4e65', 1.4], // secondary
-    ['#2c3c50', 1.0], // tertiary
+    ['#cbd5e1', 4.5],
+    ['#94a3b8', 3.6],
+    ['#75879d', 2.8],
+    ['#52657c', 2.0],
+    ['#3c4d63', 1.4],
   ];
-  for (let c = 3; c >= 0; c--) {
+  for (let c = 4; c >= 0; c--) {
     const [col, lw] = clsStyle[c];
     ctx.strokeStyle = col;
     ctx.lineWidth = lw;
     ctx.beginPath();
     for (const r of radarData.roads || []) {
       if (r[0] !== c) continue;
-      const pts = r[2];
+      const pts = r[1];
       if (!pts || pts.length < 2) continue;
       ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
       for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
@@ -1155,48 +1136,7 @@ function buildFullMapBase(cw, ch) {
     ctx.stroke();
   }
 
-  // Bridge highlights (Mango Bridge, Adityapur Toll Bridge, etc.)
-  ctx.strokeStyle = 'rgba(217,119,54,0.65)';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  for (const r of radarData.roads || []) {
-    if ((r[1] & 1) === 0) continue;
-    const pts = r[2];
-    if (!pts || pts.length < 2) continue;
-    ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
-  }
-  ctx.stroke();
-
-  // Real dam walls (Dimna Dam & weirs)
-  ctx.fillStyle = '#d4cbb8';
-  for (const dm of radarData.dams || []) {
-    if (dm.length < 3) continue;
-    ctx.beginPath();
-    ctx.moveTo(sx(dm[0][0]), sy(dm[0][1]));
-    for (let i = 1; i < dm.length; i++) ctx.lineTo(sx(dm[i][0]), sy(dm[i][1]));
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Real Overture Jamshedpur POIs (schools, colleges, hospitals, malls, stadiums, stations)
-  const poiColor = {
-    school: '#fbbf24',
-    college: '#f59e0b',
-    hospital: '#ef4444',
-    mall: '#a855f7',
-    stadium: '#10b981',
-    station: '#38bdf8',
-    market: '#fb923c',
-  };
-  for (const p of radarData.pois || []) {
-    ctx.fillStyle = poiColor[p.cat] || '#94a3b8';
-    ctx.beginPath();
-    ctx.arc(sx(p.x), sy(p.z), 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Jamshedpur neighborhood & landmark labels
+  // Bistupur landmarks & street anchors
   ctx.font = '600 11px "Space Grotesk", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1204,9 +1144,9 @@ function buildFullMapBase(cw, ch) {
     const px = sx(a.x);
     const py = sy(a.z);
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(7,17,27,0.88)';
+    ctx.strokeStyle = 'rgba(7,17,27,0.92)';
     ctx.strokeText(a.name, px, py - 10);
-    ctx.fillStyle = 'rgba(226,232,240,0.86)';
+    ctx.fillStyle = 'rgba(226,232,240,0.92)';
     ctx.fillText(a.name, px, py - 10);
   }
 
@@ -1241,118 +1181,17 @@ function populateMapSidebar() {
         if (!a) return;
         if (mapModal && mapModal.open) mapModal.close();
         enterDriveMode();
-        const heroOffsets = {
-          'Tata Steel Works': [-120, -165, 2.95],
-          'Dimna Dam': [-28, 130, -0.28],
-          'Mango Bridge': [22, -135, 3.0],
-          'Adityapur Toll Bridge': [-10, 135, -0.15],
-          'Jubilee Park': [16, 36, 0.42],
-          'Tatanagar Jn': [0, -82, Math.PI],
-          'JRD Sports Complex': [0, 118, 0],
-          'RVS Academy': [15.0, 52.0, -0.18],
-          'DAV Bistupur': [-14.0, -96.0, -2.74],
-          'DAV Patel Nagar': [0.5, -59.0, -2.72],
-          'RVS Courtyard': [0, 11.5, -3.00],
-          'DAV Heritage': [0, 0, 1.736],
-        };
-        const off = heroOffsets[a.name] || [0, 22, 0];
-        const tx = a.x + off[0];
-        const tz = a.z + off[1];
-        if (engine) engine.teleport_to_xz(tx, tz, off[2]);
-        pumpChunkStream(tx, tz, 9);
-        showToast(`Fast-traveled to ${a.name}`);
+        if (engine) engine.teleport_to_xz(a.x, a.z, a.yaw || 0);
+        showToast(`Teleported to ${a.name}`);
       });
     });
   }
-  if (mapPoisEl && radarData) {
-    const catCol = {
-      school: '#fbbf24',
-      college: '#f59e0b',
-      hospital: '#ef4444',
-      mall: '#a855f7',
-      stadium: '#10b981',
-      station: '#38bdf8',
-      market: '#fb923c',
-    };
-    mapPoisEl.innerHTML = (radarData.pois || [])
-      .map(
-        (p, i) =>
-          `<button type="button" class="map-chip" data-map-poi="${i}" style="--chip-accent:${catCol[p.cat] || '#94a3b8'}">
-            <span class="map-chip-dot"></span>
-            <span>${esc(p.name)}</span>
-          </button>`
-      )
-      .join('');
-    mapPoisEl.querySelectorAll('[data-map-poi]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const p = radarData.pois[Number(btn.dataset.mapPoi)];
-        if (!p) return;
-        if (mapModal && mapModal.open) mapModal.close();
-        enterDriveMode();
-        if (engine) engine.teleport_to_xz(p.x, p.z + 24, 0);
-        pumpChunkStream(p.x, p.z + 24, 9);
-        showToast(`Fast-traveled to ${p.name}`);
-      });
-    });
+  if (mapPoisEl) {
+    mapPoisEl.innerHTML = '';
   }
 }
 
-async function fetchAndIngestChunk(tx, tz) {
-  const key = `${tx},${tz}`;
-  if (!engine || !validTiles.has(key) || engine.has_chunk(tx, tz)) return;
-  if (chunkCache.has(key)) {
-    const cached = chunkCache.get(key);
-    chunkCache.delete(key);
-    chunkCache.set(key, cached);
-    engine.ingest_chunk(tx, tz, cached);
-    return;
-  }
-  if (inflightChunks.has(key)) return;
-  inflightChunks.add(key);
-  try {
-    const res = await fetch(`/chunks/t_${tx}_${tz}.bin?v=15`);
-    if (res.ok) {
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      chunkCache.set(key, bytes);
-      if (chunkCache.size > 120) {
-        const oldest = chunkCache.keys().next().value;
-        chunkCache.delete(oldest);
-      }
-      if (engine && !engine.has_chunk(tx, tz)) {
-        engine.ingest_chunk(tx, tz, bytes);
-      }
-    }
-  } catch {
-    // ignore transient offline fetch glitch; retries next pass
-  } finally {
-    inflightChunks.delete(key);
-  }
-}
-
-function pumpChunkStream(wx, wz, maxStarts = 4) {
-  if (!engine || validTiles.size === 0) return;
-  const ctx = Math.floor(wx / TILE_SIZE);
-  const ctz = Math.floor(wz / TILE_SIZE);
-  const radius = currentQuality === 2 ? 3 : currentQuality === 1 ? 2 : 1;
-  engine.evict_distant_chunks(radius + 1);
-
-  const wanted = [];
-  for (let dx = -radius; dx <= radius; dx++) {
-    for (let dz = -radius; dz <= radius; dz++) {
-      const tx = ctx + dx;
-      const tz = ctz + dz;
-      const key = `${tx},${tz}`;
-      if (validTiles.has(key) && !engine.has_chunk(tx, tz) && !inflightChunks.has(key)) {
-        wanted.push([dx * dx + dz * dz, tx, tz]);
-      }
-    }
-  }
-  wanted.sort((a, b) => a[0] - b[0]);
-  const limit = Math.min(maxStarts, Math.max(0, 6 - inflightChunks.size));
-  for (let i = 0; i < wanted.length && i < limit; i++) {
-    fetchAndIngestChunk(wanted[i][1], wanted[i][2]);
-  }
-}
+function pumpChunkStream() {}
 
 function renderFullMap() {
   if (!fmCtx || !fullMap) return;
@@ -1476,7 +1315,7 @@ function renderMinimap(carX, carZ, carYaw, activeId, dyn, gps) {
   const h = minimap.height;
   const cx = w * 0.5;
   const cy = h * 0.5;
-  const halfView = 620; // ±620m zoomed city radar
+  const halfView = 220; // ±220m crisp neighborhood radar
   const scale = cx / halfView;
 
   mmCtx.clearRect(0, 0, w, h);
@@ -1484,17 +1323,13 @@ function renderMinimap(carX, carZ, carYaw, activeId, dyn, gps) {
   mmCtx.fillRect(0, 0, w, h);
 
   if (radarData) {
-    const minVx = carX - halfView - 80;
-    const maxVx = carX + halfView + 80;
-    const minVz = carZ - halfView - 80;
-    const maxVz = carZ + halfView + 80;
     const sx = (x) => cx + (x - carX) * scale;
     const sy = (z) => cy + (z - carZ) * scale;
 
-    // Parks
-    mmCtx.fillStyle = '#133128';
-    for (const poly of radarData.parks || []) {
-      if (poly.length < 3) continue;
+    // Grass / parks / forest turf
+    mmCtx.fillStyle = '#183d25';
+    for (const poly of radarData.grass || radarData.parks || []) {
+      if (!poly || poly.length < 3) continue;
       mmCtx.beginPath();
       mmCtx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
       for (let i = 1; i < poly.length; i++) mmCtx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
@@ -1502,69 +1337,38 @@ function renderMinimap(carX, carZ, carYaw, activeId, dyn, gps) {
       mmCtx.fill();
     }
 
-    // Lakes
-    mmCtx.fillStyle = '#124e6e';
-    for (const wt of radarData.waters || []) {
-      if (wt[0] !== 1) continue;
-      const pts = wt[2];
-      if (!pts || pts.length < 3) continue;
+    // Water
+    mmCtx.fillStyle = '#14628c';
+    for (const poly of radarData.water || []) {
+      if (!poly || poly.length < 3) continue;
       mmCtx.beginPath();
-      mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-      for (let i = 1; i < pts.length; i++) mmCtx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+      mmCtx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
+      for (let i = 1; i < poly.length; i++) mmCtx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
       mmCtx.closePath();
       mmCtx.fill();
     }
 
-    // Rivers
+    // Exact road-cleared building footprints
+    mmCtx.fillStyle = 'rgba(203,213,225,0.20)';
+    for (const b of radarData.buildings || []) {
+      const bx = b[0];
+      const bz = b[1];
+      if (Math.abs(bx - carX) > halfView + 40 || Math.abs(bz - carZ) > halfView + 40) continue;
+      mmCtx.fillRect(sx(bx - b[2] * 0.5), sy(bz - b[3] * 0.5), Math.max(1.5, b[2] * scale), Math.max(1.5, b[3] * scale));
+    }
+
+    // Exact OSM streets & roads (`[cls, pts]`)
     mmCtx.lineCap = 'round';
     mmCtx.lineJoin = 'round';
-    mmCtx.strokeStyle = '#17628a';
-    for (const wt of radarData.waters || []) {
-      if (wt[0] !== 0) continue;
-      const pts = wt[2];
-      if (!pts || pts.length < 2) continue;
-      mmCtx.lineWidth = Math.max(2, wt[1] * 2.0 * scale);
-      mmCtx.beginPath();
-      mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-      for (let i = 1; i < pts.length; i++) mmCtx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
-      mmCtx.stroke();
-    }
-
-    // Local galis culled via 512m spatial buckets
-    if (localGrid) {
-      const gx0 = Math.floor(minVx / RADAR_CELL);
-      const gx1 = Math.floor(maxVx / RADAR_CELL);
-      const gz0 = Math.floor(minVz / RADAR_CELL);
-      const gz1 = Math.floor(maxVz / RADAR_CELL);
-      mmCtx.strokeStyle = '#253447';
-      mmCtx.lineWidth = Math.max(1.2, 5.2 * scale);
-      mmCtx.beginPath();
-      for (let gx = gx0; gx <= gx1; gx++) {
-        for (let gz = gz0; gz <= gz1; gz++) {
-          const list = localGrid.get(`${gx},${gz}`);
-          if (!list) continue;
-          for (let i = 0; i < list.length; i++) {
-            const pts = list[i];
-            mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-            for (let j = 1; j < pts.length; j++) {
-              mmCtx.lineTo(sx(pts[j][0]), sy(pts[j][1]));
-            }
-          }
-        }
-      }
-      mmCtx.stroke();
-    }
-
-    // Main arterial roads
-    const clsColors = ['#6b7f96', '#556a82', '#3f536a', '#314256'];
-    const clsW = [14, 11.5, 9.2, 7.2];
-    for (let c = 3; c >= 0; c--) {
+    const clsColors = ['#cbd5e1', '#94a3b8', '#75879d', '#546880', '#3d4f66'];
+    const clsW = [12, 10.5, 8.6, 7.0, 5.0];
+    for (let c = 4; c >= 0; c--) {
       mmCtx.strokeStyle = clsColors[c];
-      mmCtx.lineWidth = Math.max(1.8, clsW[c] * scale);
+      mmCtx.lineWidth = Math.max(1.6, clsW[c] * scale);
       mmCtx.beginPath();
       for (const r of radarData.roads || []) {
         if (r[0] !== c) continue;
-        const pts = r[2];
+        const pts = r[1];
         if (!pts || pts.length < 2) continue;
         mmCtx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
         for (let i = 1; i < pts.length; i++) mmCtx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
@@ -1697,7 +1501,7 @@ function zoneName(x, z, activeId) {
     }
     return bestName;
   }
-  return 'Sakchi';
+  return 'Bistupur';
 }
 
 function resizeCanvas() {
@@ -1731,54 +1535,38 @@ function applyDeepLink() {
 
 async function boot() {
   try {
-    bootFill.style.width = '20%';
-    bootLabel.textContent = 'Loading WebAssembly, Dalma Hills terrain & skyline';
-    const [, terrRes, skyRes, radarRes] = await Promise.all([
-      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=17' }),
-      fetch('/terrain.bin?v=15'),
-      fetch('/skyline.bin?v=15'),
-      fetch('/radar.json?v=17'),
+    bootFill.style.width = '24%';
+    bootLabel.textContent = 'Loading WebAssembly & Bistupur terrain';
+    const [, terrRes, focusRes, radarRes] = await Promise.all([
+      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=20' }),
+      fetch('/terrain.bin?v=20'),
+      fetch('/focus.bin?v=20'),
+      fetch('/radar.json?v=20'),
     ]);
     if (!terrRes.ok) throw new Error(`terrain.bin HTTP ${terrRes.status}`);
-    if (!skyRes.ok) throw new Error(`skyline.bin HTTP ${skyRes.status}`);
+    if (!focusRes.ok) throw new Error(`focus.bin HTTP ${focusRes.status}`);
     if (!radarRes.ok) throw new Error(`radar.json HTTP ${radarRes.status}`);
 
-    bootFill.style.width = '52%';
-    bootLabel.textContent = 'Building 20km Jamshedpur terrain & POI index';
-    const [terrBuf, skyBuf, parsedRadar] = await Promise.all([
+    bootFill.style.width = '58%';
+    bootLabel.textContent = 'Decoding road-cleared buildings, roads & trees';
+    const [terrBuf, focusBuf, parsedRadar] = await Promise.all([
       terrRes.arrayBuffer(),
-      skyRes.arrayBuffer(),
+      focusRes.arrayBuffer(),
       radarRes.json(),
     ]);
     radarData = parsedRadar;
-    validTiles.clear();
-    for (const pair of radarData.tiles || []) {
-      validTiles.add(`${pair[0]},${pair[1]}`);
-    }
     initRadarStructures(radarData);
 
-    bootFill.style.width = '72%';
-    bootLabel.textContent = 'Uploading Dalma Hills, Tata Steel & skyline';
+    bootFill.style.width = '82%';
+    bootLabel.textContent = 'Building DAV Bistupur & Contractors Area';
     engine = new GameEngine('gl-canvas');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     engine.set_reduced_motion(reduced);
-    currentQuality = isCoarsePointer ? 0 : 1;
+    currentQuality = 2;
     engine.set_quality(currentQuality);
     engine.load_terrain_data(new Uint8Array(terrBuf));
-    engine.load_skyline_data(new Uint8Array(skyBuf));
-
-    bootFill.style.width = '88%';
-    bootLabel.textContent = 'Streaming Sakchi & Bistupur buildings';
-    // Pre-warm immediate 3x3 Sakchi tiles so title screen opens straight onto dense Jamshedpur!
-    const warm = [];
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        warm.push(fetchAndIngestChunk(dx, dz));
-      }
-    }
-    await Promise.all(warm);
-    pumpChunkStream(0, 24, 6);
-    console.info(`RITESH.CITY v2 ready (${validTiles.size} JPK2 chunks, ${engine.loaded_tile_count()} loaded in Sakchi)`);
+    const focusTris = engine.load_focus_data(new Uint8Array(focusBuf));
+    console.info(`RITESH.CITY focus ready (${focusTris.toLocaleString()} district tris, ${engine.collider_count()} solid colliders)`);
 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);

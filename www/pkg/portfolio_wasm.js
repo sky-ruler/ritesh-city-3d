@@ -15,6 +15,13 @@ export class GameEngine {
     clear_gps_target() {
         wasm.gameengine_clear_gps_target(this.__wbg_ptr);
     }
+    /**
+     * @returns {number}
+     */
+    collider_count() {
+        const ret = wasm.gameengine_collider_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
     cycle_camera() {
         wasm.gameengine_cycle_camera(this.__wbg_ptr);
     }
@@ -40,10 +47,10 @@ export class GameEngine {
         return ret >>> 0;
     }
     /**
-     * @param {number} keep_radius
+     * @param {number} _keep_radius
      */
-    evict_distant_chunks(keep_radius) {
-        wasm.gameengine_evict_distant_chunks(this.__wbg_ptr, keep_radius);
+    evict_distant_chunks(_keep_radius) {
+        wasm.gameengine_evict_distant_chunks(this.__wbg_ptr, _keep_radius);
     }
     /**
      * @returns {Float32Array}
@@ -73,12 +80,12 @@ export class GameEngine {
         return v1;
     }
     /**
-     * @param {number} tx
-     * @param {number} tz
+     * @param {number} _tx
+     * @param {number} _tz
      * @returns {boolean}
      */
-    has_chunk(tx, tz) {
-        const ret = wasm.gameengine_has_chunk(this.__wbg_ptr, tx, tz);
+    has_chunk(_tx, _tz) {
+        const ret = wasm.gameengine_has_chunk(this.__wbg_ptr, _tx, _tz);
         return ret !== 0;
     }
     /**
@@ -91,16 +98,15 @@ export class GameEngine {
         return ret;
     }
     /**
-     * Ingests an asynchronously streamed `JPK2` v2 chunk (`www/chunks/t_<tx>_<tz>.bin`).
-     * @param {number} tx
-     * @param {number} tz
-     * @param {Uint8Array | number[]} bytes
+     * @param {number} _tx
+     * @param {number} _tz
+     * @param {Uint8Array | number[]} _bytes
      * @returns {number}
      */
-    ingest_chunk(tx, tz, bytes) {
-        const val2 = +tx;
-        const val3 = +tz;
-        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    ingest_chunk(_tx, _tz, _bytes) {
+        const val2 = +_tx;
+        const val3 = +_tz;
+        const ptr0 = passArray8ToWasm0(_bytes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.gameengine_ingest_chunk(this.__wbg_ptr, val2, val3, ptr0, len0);
         if (ret[2]) {
@@ -109,11 +115,24 @@ export class GameEngine {
         return ret[0] >>> 0;
     }
     /**
-     * Loads 7,470 far-field Jamshedpur skyline silhouettes (`www/skyline.bin`, `JSKY` v1).
+     * Loads the complete road-cleared 1.1 km Bistupur Contractors Area (`www/focus.bin`, `JFOC` v1).
      * @param {Uint8Array | number[]} bytes
+     * @returns {number}
      */
-    load_skyline_data(bytes) {
+    load_focus_data(bytes) {
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameengine_load_focus_data(this.__wbg_ptr, ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] >>> 0;
+    }
+    /**
+     * @param {Uint8Array | number[]} _bytes
+     */
+    load_skyline_data(_bytes) {
+        const ptr0 = passArray8ToWasm0(_bytes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.gameengine_load_skyline_data(this.__wbg_ptr, ptr0, len0);
         if (ret[1]) {
@@ -121,8 +140,8 @@ export class GameEngine {
         }
     }
     /**
-     * Loads real AWS Terrarium DEM terrain + landcover (`www/terrain.bin`, `JTRN` v1)
-     * and rebuilds all handcrafted Jamshedpur hero landmarks onto exact terrain elevation.
+     * Loads high-resolution 161x161 Bistupur DEM terrain (`www/terrain.bin`, `JTRN` v1)
+     * and rebuilds the photo-matched solid DAV Bistupur campus right onto exact elevation.
      * @param {Uint8Array | number[]} bytes
      */
     load_terrain_data(bytes) {
@@ -304,6 +323,9 @@ function __wbg_get_imports() {
         },
         __wbg_deleteBuffer_12ceebebfb8262fd: function(arg0, arg1) {
             arg0.deleteBuffer(arg1);
+        },
+        __wbg_deleteShader_a8b735fcbbe0924b: function(arg0, arg1) {
+            arg0.deleteShader(arg1);
         },
         __wbg_deleteVertexArray_497a349af6f0364e: function(arg0, arg1) {
             arg0.deleteVertexArray(arg1);

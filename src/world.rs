@@ -1,15 +1,23 @@
-//! Real Jamshedpur open-world physics, district anchors, GPS waypoint,
-//! time-of-day mood cycle, traffic cars, cones, boost crystals, and particles.
+//! Bistupur Contractors Area (DAV Public School, Bistupur) — exact single-district
+//! physics, solid OBB/Circle collisions, 4-wheel slope suspension, camera wall raycast,
+//! road-following AI traffic, boost crystals, cones, and particles.
 
 use std::f32::consts::PI;
 
+use crate::collision::{ray_cast_obbs, resolve_circle_circle, resolve_circle_obb, Colliders};
+use crate::focus::{RoadPath, ROAD_Y_OFF};
 use crate::math::{damp, damp_vec3, wrap_angle, Vec3};
-use crate::tiles::Aabb;
+use crate::terrain::Terrain;
 
-pub const WORLD_MIN_X: f32 = -6350.0;
-pub const WORLD_MAX_X: f32 = 6550.0;
-pub const WORLD_MIN_Z: f32 = -6950.0;
-pub const WORLD_MAX_Z: f32 = 5950.0;
+pub const WORLD_MIN_X: f32 = -3216.0;
+pub const WORLD_MAX_X: f32 = -2144.0;
+pub const WORLD_MIN_Z: f32 = 289.0;
+pub const WORLD_MAX_Z: f32 = 1361.0;
+
+// Exact spawn directly on real Road No. 4 asphalt outside DAV Bistupur Gate facing +Z local
+pub const SPAWN_X: f32 = -2693.24;
+pub const SPAWN_Z: f32 = 751.58;
+pub const SPAWN_YAW: f32 = 3.3066;
 
 pub const PAD_RADIUS: f32 = 11.5;
 pub const NUM_DISTRICTS: usize = 6;
@@ -29,104 +37,91 @@ pub struct DistrictDef {
     pub accent: [f32; 3],
 }
 
-/// Six portfolio districts placed at real Jamshedpur coordinates (origin = Sakchi Golchakkar).
+/// Six portfolio/landmark anchors inside the exact 1.1 km Bistupur Contractors Area.
 pub const DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
-    // 0: Telco / Hudco — precislide (Cyan #22D3EE)
+    // 0: DAV Public School Gate (Cyan #22D3EE)
     DistrictDef {
         id: 0,
-        pad_x: 4782.0,
-        pad_z: 3462.1,
-        arch_x: 4782.0,
-        arch_z: 3452.0,
-        arch_yaw: 0.0,
-        spawn_x: 4782.0,
-        spawn_z: 3478.0,
-        spawn_yaw: 0.0,
+        pad_x: -2693.2,
+        pad_z: 751.6,
+        arch_x: -2691.9,
+        arch_z: 759.6,
+        arch_yaw: 0.165,
+        spawn_x: -2693.24,
+        spawn_z: 751.58,
+        spawn_yaw: 3.3066,
         accent: [0.13, 0.83, 0.94],
     },
-    // 1: Bistupur — Algorithm Arena V2 (Warm Copper #D97736)
+    // 1: DAV Heritage Rotunda & Stage (Warm Copper #D97736)
     DistrictDef {
         id: 1,
-        pad_x: -1919.0,
-        pad_z: 1347.0,
-        arch_x: -1919.0,
-        arch_z: 1337.0,
-        arch_yaw: 0.0,
-        spawn_x: -1919.0,
-        spawn_z: 1363.0,
-        spawn_yaw: 0.0,
+        pad_x: -2668.0,
+        pad_z: 824.0,
+        arch_x: -2668.0,
+        arch_z: 824.0,
+        arch_yaw: 0.165,
+        spawn_x: -2672.0,
+        spawn_z: 798.0,
+        spawn_yaw: 3.3066,
         accent: [0.85, 0.44, 0.16],
     },
-    // 2: Dimna Lake — Household Electricity Forecasting (Emerald #10B981)
+    // 2: Inner Circle Road (Emerald #10B981) — exact snapped road centerline
     DistrictDef {
         id: 2,
-        pad_x: 4371.5,
-        pad_z: -6111.5,
-        arch_x: 4371.5,
-        arch_z: -6121.5,
-        arch_yaw: 0.0,
-        spawn_x: 4371.5,
-        spawn_z: -6095.5,
-        spawn_yaw: 0.0,
+        pad_x: -2507.2,
+        pad_z: 614.4,
+        arch_x: -2507.2,
+        arch_z: 614.4,
+        arch_yaw: -1.547,
+        spawn_x: -2507.2,
+        spawn_z: 614.4,
+        spawn_yaw: -1.547,
         accent: [0.06, 0.73, 0.51],
     },
-    // 3: Sakchi Golchakkar — BotKeep (Silver #CBD5E1)
+    // 3: Kharkai Link Road (Silver #CBD5E1) — exact snapped road centerline
     DistrictDef {
         id: 3,
-        pad_x: 0.0,
-        pad_z: 0.0,
-        arch_x: 0.0,
-        arch_z: -12.0,
-        arch_yaw: 0.0,
-        spawn_x: 0.0,
-        spawn_z: 24.0,
-        spawn_yaw: 0.0,
+        pad_x: -2927.8,
+        pad_z: 570.9,
+        arch_x: -2927.8,
+        arch_z: 570.9,
+        arch_yaw: 1.513,
+        spawn_x: -2927.8,
+        spawn_z: 570.9,
+        spawn_yaw: 1.513,
         accent: [0.76, 0.82, 0.89],
     },
-    // 4: Jubilee Park — About Ritesh (Warm Amber)
+    // 4: P&M Hi-Tech Mall Road (Warm Amber) — exact snapped road centerline
     DistrictDef {
         id: 4,
-        pad_x: -1221.2,
-        pad_z: -545.5,
-        arch_x: -1221.2,
-        arch_z: -555.5,
-        arch_yaw: 0.0,
-        spawn_x: -1221.2,
-        spawn_z: -529.5,
-        spawn_yaw: 0.0,
+        pad_x: -2751.8,
+        pad_z: 1214.6,
+        arch_x: -2751.8,
+        arch_z: 1214.6,
+        arch_yaw: -2.622,
+        spawn_x: -2751.8,
+        spawn_z: 1214.6,
+        spawn_yaw: -2.622,
         accent: [0.92, 0.56, 0.26],
     },
-    // 5: Adityapur — Contact Beacon (Ice Cyan)
+    // 5: TMH North / Outer Circle (Ice Cyan) — exact snapped road centerline
     DistrictDef {
         id: 5,
-        pad_x: -5069.3,
-        pad_z: 2181.9,
-        arch_x: -5069.3,
-        arch_z: 2171.9,
-        arch_yaw: 0.0,
-        spawn_x: -5069.3,
-        spawn_z: 2197.9,
-        spawn_yaw: 0.0,
+        pad_x: -2427.9,
+        pad_z: 538.2,
+        arch_x: -2427.9,
+        arch_z: 538.2,
+        arch_yaw: -1.453,
+        spawn_x: -2427.9,
+        spawn_z: 538.2,
+        spawn_yaw: -1.453,
         accent: [0.22, 0.74, 0.97],
     },
 ];
 
-/// Safe zones where OSM building colliders are omitted so fast-travel never traps the car.
-pub const SAFE_ZONES: [(f32, f32); 13] = [
-    (0.0, 0.0),           // Sakchi
-    (-1919.0, 1347.0),    // Bistupur
-    (985.1, -2660.5),     // Mango
-    (2934.9, -4330.3),    // Dimna
-    (4371.5, -6111.5),    // Dimna Lake
-    (4782.0, 3462.1),     // Telco
-    (-5069.3, 2181.9),    // Adityapur
-    (-1221.2, -545.5),    // Jubilee Park
-    (-3735.3, 1736.6),    // Kadma
-    (-3530.1, -935.1),    // Sonari
-    (-3324.8, -1658.7),   // Marine Drive
-    (677.3, -1380.4),     // Mango Bridge
-    (-4453.6, 846.0),     // Adityapur Toll Bridge
-];
+/// Kept for module compatibility (no longer used by focus baker).
+#[allow(dead_code)]
+pub const SAFE_ZONES: [(f32, f32); 1] = [(SPAWN_X, SPAWN_Z)];
 
 #[derive(Clone, Copy)]
 pub struct Cone {
@@ -151,12 +146,15 @@ pub struct Token {
 
 #[derive(Clone, Copy)]
 pub struct TrafficCar {
+    pub path_idx: usize,
+    pub seg_idx: usize,
+    pub t: f32,
+    pub dir: i32,
     pub x: f32,
     pub z: f32,
     pub yaw: f32,
     pub speed: f32,
     pub color_idx: usize,
-    pub lane_dir: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -191,56 +189,42 @@ impl Default for Particle {
 }
 
 pub fn initial_cones() -> Vec<Cone> {
-    let mut out = Vec::new();
-    let hubs = [
-        (0.0, 10.0),         // Sakchi spawn
-        (677.3, -1380.4),    // Mango Bridge
-        (-1919.0, 1347.0),   // Bistupur
-        (-4453.6, 846.0),    // Adityapur Toll Bridge
-        (4371.5, -6095.5),   // Dimna Lake
-        (4782.0, 3478.0),    // Telco
+    // Placed neatly beside the DAV Bistupur Road No. 4 gate apron
+    let coords: [(f32, f32); 6] = [
+        (-2701.0, 755.5),
+        (-2684.5, 753.0),
+        (-2692.0, 774.0),
+        (-2679.0, 792.0),
+        (-2656.0, 798.0),
+        (-2675.0, 810.0),
     ];
-    for (hx, hz) in hubs {
-        for (dx, dz) in [(-5.5, -6.0), (5.5, -6.0), (0.0, -14.0)] {
-            out.push(Cone {
-                x: hx + dx,
-                y: 0.0,
-                z: hz + dz,
-                vx: 0.0,
-                vy: 0.0,
-                vz: 0.0,
-                tilt: 0.0,
-                tilt_vel: 0.0,
-                hit: false,
-            });
-        }
-    }
-    out
+    coords
+        .into_iter()
+        .map(|(x, z)| Cone {
+            x,
+            y: 0.0,
+            z,
+            vx: 0.0,
+            vy: 0.0,
+            vz: 0.0,
+            tilt: 0.0,
+            tilt_vel: 0.0,
+            hit: false,
+        })
+        .collect()
 }
 
 pub fn initial_tokens() -> Vec<Token> {
-    // 20 boost crystals placed at every neighborhood + major corridor midpoints
-    let coords: [(f32, f32); 20] = [
-        (0.0, -36.0),
-        (220.0, -420.0),
-        (677.3, -1380.4),    // Mango Bridge
-        (985.1, -2660.5),    // Mango
-        (1950.0, -3490.0),
-        (2934.9, -4330.3),   // Dimna
-        (4371.5, -6085.0),   // Dimna Lake
-        (-610.0, -270.0),
-        (-1221.2, -520.0),   // Jubilee Park
-        (-1919.0, 1325.0),   // Bistupur
-        (-2820.0, 1540.0),
-        (-3735.3, 1736.6),   // Kadma
-        (-3530.1, -935.1),   // Sonari
-        (-3324.8, -1658.7),  // Marine Drive
-        (-4453.6, 846.0),    // Adityapur Toll Bridge
-        (-5069.3, 2158.0),   // Adityapur
-        (1200.0, 900.0),
-        (2600.0, 1850.0),
-        (3700.0, 2700.0),
-        (4782.0, 3440.0),    // Telco
+    // Placed cleanly along DAV Bistupur courtyard & surrounding roads
+    let coords: [(f32, f32); 8] = [
+        (-2689.5, 773.0), // Inside DAV Gate driveway
+        (-2668.0, 822.0), // In front of Heritage Stage
+        (-2656.0, 804.0), // Beside DAV Basketball court
+        (-2606.0, 780.0), // East residential street
+        (-2792.0, 795.0), // West residential street
+        (-2508.0, 580.0), // Inner Circle Rd
+        (-2940.0, 780.0), // Kharkai Link Rd
+        (-2735.0, 1205.0), // P&M Mall Rd
     ];
     coords
         .into_iter()
@@ -248,23 +232,44 @@ pub fn initial_tokens() -> Vec<Token> {
         .map(|(i, (x, z))| Token {
             x,
             z,
-            phase: i as f32 * 0.52,
+            phase: i as f32 * 0.72,
             collected: false,
         })
         .collect()
 }
 
-pub fn initial_traffic() -> Vec<TrafficCar> {
-    let mut out = Vec::with_capacity(12);
-    for i in 0..12 {
-        let a = (i as f32 / 12.0) * 2.0 * PI;
+pub fn init_road_traffic(paths: &[RoadPath]) -> Vec<TrafficCar> {
+    let mut out = Vec::new();
+    let long_paths: Vec<usize> = paths
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.pts.len() >= 4 && p.cls <= 3)
+        .map(|(i, _)| i)
+        .collect();
+    if long_paths.is_empty() {
+        return out;
+    }
+    let count = 10usize.min(long_paths.len());
+    for i in 0..count {
+        let pi = long_paths[(i * 7) % long_paths.len()];
+        let pts = &paths[pi].pts;
+        let seg = i % (pts.len() - 1);
+        let dir = if i % 2 == 0 { 1 } else { -1 };
+        let (ax, az) = pts[seg];
+        let (bx, bz) = pts[seg + 1];
+        let dx = bx - ax;
+        let dz = bz - az;
+        let yaw = (-dx * dir as f32).atan2(-dz * dir as f32);
         out.push(TrafficCar {
-            x: a.cos() * 140.0,
-            z: a.sin() * 140.0,
-            yaw: -a,
-            speed: 13.0 + (i % 4) as f32 * 2.5,
+            path_idx: pi,
+            seg_idx: seg,
+            t: 0.25,
+            dir,
+            x: ax,
+            z: az,
+            yaw,
+            speed: 7.0 + (i % 4) as f32 * 1.6,
             color_idx: i % 3,
-            lane_dir: if i % 2 == 0 { 1.0 } else { -1.0 },
         });
     }
     out
@@ -274,7 +279,7 @@ pub struct WorldState {
     pub started: bool,
     pub reduced_motion: bool,
     pub time: f32,
-    pub mood: i32, // 0 = Coastal Dusk, 1 = Vice City Sunset, 2 = Midnight Neon
+    pub mood: i32, // 0 = Golden Daylight, 1 = Coastal Dusk, 2 = Vice City Sunset, 3 = Midnight Neon
 
     // Car physics state
     pub car_pos: Vec3,
@@ -284,6 +289,8 @@ pub struct WorldState {
     pub wheel_spin: f32,
     pub chassis_pitch: f32,
     pub chassis_roll: f32,
+    pub ground_pitch: f32,
+    pub ground_roll: f32,
     pub drifting: bool,
     pub boost_charge: f32,
     pub boost_active: bool,
@@ -326,19 +333,24 @@ pub struct WorldState {
 
 impl WorldState {
     pub fn new() -> Self {
+        let (sy, cy) = SPAWN_YAW.sin_cos();
+        let fwd = Vec3::new(-sy, 0.0, -cy);
+        let start_pos = Vec3::new(SPAWN_X, 0.87, SPAWN_Z);
         Self {
             started: false,
             reduced_motion: false,
             time: 0.0,
             mood: 0,
 
-            car_pos: Vec3::new(0.0, 0.2, 24.0),
+            car_pos: start_pos,
             car_vel: Vec3::new(0.0, 0.0, 0.0),
-            car_yaw: 0.0,
+            car_yaw: SPAWN_YAW,
             steer_visual: 0.0,
             wheel_spin: 0.0,
             chassis_pitch: 0.0,
             chassis_roll: 0.0,
+            ground_pitch: 0.0,
+            ground_roll: 0.0,
             drifting: false,
             boost_charge: 1.0,
             boost_active: false,
@@ -355,16 +367,17 @@ impl WorldState {
             cones_hit: 0,
             tokens: initial_tokens(),
             tokens_collected: 0,
-            traffic: initial_traffic(),
-            active_district: -1,
+            traffic: Vec::new(),
+            active_district: 0,
             gps_target: None,
 
             camera_mode: 0,
-            cam_pos: Vec3::new(9.5, 5.2, 34.0),
-            cam_target: Vec3::new(-2.0, 1.5, 16.0),
+            // Title camera stands slightly angled off Road No. 4 showing car + DAV BISTUPUR Gate!
+            cam_pos: start_pos.sub(fwd.scale(10.5)).add(Vec3::new(4.2, 4.0, 0.0)),
+            cam_target: start_pos.add(fwd.scale(9.0)).add(Vec3::new(0.0, 2.2, 0.0)),
             cam_fov: 54.0_f32.to_radians(),
             trauma: 0.0,
-            title_angle: 0.55,
+            title_angle: 0.35,
 
             particles: vec![Particle::default(); MAX_PARTICLES],
             particle_cursor: 0,
@@ -422,7 +435,7 @@ impl WorldState {
     }
 
     pub fn reset_car(&mut self) {
-        self.teleport_to_xz(0.0, 24.0, 0.0);
+        self.teleport_to_xz(SPAWN_X, SPAWN_Z, SPAWN_YAW);
         self.cones = initial_cones();
         self.cones_hit = 0;
         self.tokens = initial_tokens();
@@ -447,169 +460,241 @@ impl WorldState {
         self.car_yaw = yaw;
         self.chassis_pitch = 0.0;
         self.chassis_roll = 0.0;
+        self.ground_pitch = 0.0;
+        self.ground_roll = 0.0;
         let (sy, cy) = yaw.sin_cos();
         let fwd = Vec3::new(-sy, 0.0, -cy);
-        self.cam_pos = self.car_pos.sub(fwd.scale(10.0)).add(Vec3::new(0.0, 4.6, 0.0));
-        self.cam_target = self.car_pos.add(fwd.scale(4.0)).add(Vec3::new(0.0, 1.1, 0.0));
+        self.cam_pos = self.car_pos.sub(fwd.scale(9.6)).add(Vec3::new(0.0, 4.1, 0.0));
+        self.cam_target = self.car_pos.add(fwd.scale(4.5)).add(Vec3::new(0.0, 1.15, 0.0));
     }
 
-    pub fn step(&mut self, raw_dt: f32, local_buildings: &[Aabb], ground_y: f32) {
+    pub fn seat_on_terrain(&mut self, terrain: &Terrain) {
+        let g = self.sample_ground(terrain);
+        self.car_pos.y = g.0;
+        self.ground_pitch = g.1;
+        self.ground_roll = g.2;
+    }
+
+    /// 4-wheel exact ground sampling: returns `(center_y, terrain_pitch, terrain_roll)`.
+    /// Car wheel bottom is `y = 0.00` local, road asphalt is `terrain + ROAD_Y_OFF (0.07)`.
+    fn sample_ground(&self, terrain: &Terrain) -> (f32, f32, f32) {
+        let (sy, cy) = self.car_yaw.sin_cos();
+        let fwd_x = -sy;
+        let fwd_z = -cy;
+        let right_x = cy;
+        let right_z = -sy;
+
+        let half_l = 1.36_f32;
+        let half_w = 1.04_f32;
+        let px = self.car_pos.x;
+        let pz = self.car_pos.z;
+
+        let h_fl = terrain.height_at(px + fwd_x * half_l - right_x * half_w, pz + fwd_z * half_l - right_z * half_w);
+        let h_fr = terrain.height_at(px + fwd_x * half_l + right_x * half_w, pz + fwd_z * half_l + right_z * half_w);
+        let h_rl = terrain.height_at(px - fwd_x * half_l - right_x * half_w, pz - fwd_z * half_l - right_z * half_w);
+        let h_rr = terrain.height_at(px - fwd_x * half_l + right_x * half_w, pz - fwd_z * half_l + right_z * half_w);
+
+        let avg = (h_fl + h_fr + h_rl + h_rr) * 0.25 + ROAD_Y_OFF - 0.005;
+        let front = (h_fl + h_fr) * 0.5;
+        let rear = (h_rl + h_rr) * 0.5;
+        let left = (h_fl + h_rl) * 0.5;
+        let right = (h_fr + h_rr) * 0.5;
+
+        // Positive rotation_x tilts -Z nose UP when front > rear
+        let pitch = ((front - rear) / (half_l * 2.0)).atan().clamp(-0.28, 0.28);
+        // Positive rotation_z tilts +X right side UP when right > left
+        let roll = ((right - left) / (half_w * 2.0)).atan().clamp(-0.24, 0.24);
+        (avg, pitch, roll)
+    }
+
+    pub fn step(&mut self, raw_dt: f32, colliders: &Colliders, terrain: &Terrain, paths: &[RoadPath]) {
         let dt = raw_dt.clamp(0.001, 0.05);
         self.time += dt;
         if self.time > 3600.0 {
             self.time -= 3600.0;
         }
-        // Smoothly seat car chassis onto real Jamshedpur terrain elevation
-        self.car_pos.y = damp(self.car_pos.y, ground_y + 0.22, 18.0, dt);
-
-        let (sy, cy) = self.car_yaw.sin_cos();
-        let fwd = Vec3::new(-sy, 0.0, -cy);
-        let right = Vec3::new(cy, 0.0, -sy);
 
         if self.started {
-            let mut v_fwd = self.car_vel.dot(fwd);
-            let mut v_lat = self.car_vel.dot(right);
-
-            let wants_boost = self.boost_input && self.boost_charge > 0.06 && self.throttle_input > 0.1;
-            if self.boost_timer > 0.0 {
-                self.boost_timer = (self.boost_timer - dt).max(0.0);
-                self.boost_active = true;
-            } else if wants_boost {
-                self.boost_active = true;
-                self.boost_charge = (self.boost_charge - dt * 0.34).max(0.0);
-            } else {
-                self.boost_active = false;
-                self.boost_charge = (self.boost_charge + dt * 0.12).min(1.0);
-            }
-
-            // Tuned for real 14.4 km Jamshedpur: snappy in galis, blazing fast on Marine Drive & NH-33!
-            let accel = if self.boost_active { 52.0 } else { 29.0 };
-            let max_fwd = if self.boost_active { 68.0 } else { 44.0 };
-            let max_rev = -14.0;
-
-            if self.throttle_input > 0.01 {
-                v_fwd += self.throttle_input * accel * dt;
-            } else if self.throttle_input < -0.01 {
-                let mult = if v_fwd > 1.0 { 42.0 } else { 18.0 };
-                v_fwd += self.throttle_input * mult * dt;
-            } else {
-                v_fwd *= (-1.65 * dt).exp();
-            }
-            v_fwd = v_fwd.clamp(max_rev, max_fwd);
-
-            let speed_abs = v_fwd.abs();
-            let speed_factor = (speed_abs / 5.5).clamp(0.0, 1.0);
-            let dir_sign = if v_fwd >= -0.3 { 1.0 } else { -1.0 };
-            self.drifting = self.drift_input && speed_abs > 6.5;
-            let turn_rate = if self.drifting { 2.65 } else { 2.05 };
-            if speed_factor > 0.01 {
-                self.car_yaw = wrap_angle(self.car_yaw - self.steer_input * turn_rate * speed_factor * dir_sign * dt);
-            }
-
-            let (sy2, cy2) = self.car_yaw.sin_cos();
-            let fwd2 = Vec3::new(-sy2, 0.0, -cy2);
-            let right2 = Vec3::new(cy2, 0.0, -sy2);
-
-            let lat_grip = if self.drifting { 1.85 } else { 7.6 };
-            v_lat *= (-lat_grip * dt).exp();
-            if self.drifting {
-                v_lat += self.steer_input * (speed_abs * 0.20) * dt;
-            }
-
-            self.car_vel = fwd2.scale(v_fwd).add(right2.scale(v_lat));
-            self.car_pos = self.car_pos.add(self.car_vel.scale(dt));
-
-            // City bounds clamp
+            // Substep fast movement so boosted cars can NEVER tunnel through thin walls
+            let substeps = if dt > 0.02 { 3 } else { 2 };
+            let sdt = dt / substeps as f32;
             let mut hit_wall = false;
-            if self.car_pos.x < WORLD_MIN_X {
-                self.car_pos.x = WORLD_MIN_X;
-                self.car_vel.x = self.car_vel.x.abs() * 0.4;
-                hit_wall = true;
-            } else if self.car_pos.x > WORLD_MAX_X {
-                self.car_pos.x = WORLD_MAX_X;
-                self.car_vel.x = -self.car_vel.x.abs() * 0.4;
-                hit_wall = true;
-            }
-            if self.car_pos.z < WORLD_MIN_Z {
-                self.car_pos.z = WORLD_MIN_Z;
-                self.car_vel.z = self.car_vel.z.abs() * 0.4;
-                hit_wall = true;
-            } else if self.car_pos.z > WORLD_MAX_Z {
-                self.car_pos.z = WORLD_MAX_Z;
-                self.car_vel.z = -self.car_vel.z.abs() * 0.4;
-                hit_wall = true;
-            }
+            let mut max_impact = 0.0_f32;
+            let mut v_fwd_last = 0.0_f32;
+            let mut v_lat_last = 0.0_f32;
 
-            // Collide against real OSM buildings in nearby tiles
-            let car_r = 1.5;
-            for b in local_buildings {
-                let dx_rough = (self.car_pos.x - b.cx).abs();
-                let dz_rough = (self.car_pos.z - b.cz).abs();
-                if dx_rough > b.hx + car_r + 1.0 || dz_rough > b.hz + car_r + 1.0 {
-                    continue;
+            for _ in 0..substeps {
+                let (sy, cy) = self.car_yaw.sin_cos();
+                let fwd = Vec3::new(-sy, 0.0, -cy);
+                let right = Vec3::new(cy, 0.0, -sy);
+
+                let mut v_fwd = self.car_vel.dot(fwd);
+                let mut v_lat = self.car_vel.dot(right);
+
+                let wants_boost = self.boost_input && self.boost_charge > 0.06 && self.throttle_input > 0.1;
+                if self.boost_timer > 0.0 {
+                    self.boost_timer = (self.boost_timer - sdt).max(0.0);
+                    self.boost_active = true;
+                } else if wants_boost {
+                    self.boost_active = true;
+                    self.boost_charge = (self.boost_charge - sdt * 0.34).max(0.0);
+                } else {
+                    self.boost_active = false;
+                    self.boost_charge = (self.boost_charge + sdt * 0.12).min(1.0);
                 }
-                let cx = self.car_pos.x.clamp(b.cx - b.hx, b.cx + b.hx);
-                let cz = self.car_pos.z.clamp(b.cz - b.hz, b.cz + b.hz);
-                let dx = self.car_pos.x - cx;
-                let dz = self.car_pos.z - cz;
-                let d2 = dx * dx + dz * dz;
-                if d2 < car_r * car_r && d2 > 1e-6 {
-                    let d = d2.sqrt();
-                    let nx = dx / d;
-                    let nz = dz / d;
-                    self.car_pos.x = cx + nx * car_r;
-                    self.car_pos.z = cz + nz * car_r;
-                    let vn = self.car_vel.x * nx + self.car_vel.z * nz;
-                    if vn < 0.0 {
-                        self.car_vel.x -= 1.38 * vn * nx;
-                        self.car_vel.z -= 1.38 * vn * nz;
-                        if vn.abs() > 5.0 {
-                            hit_wall = true;
+
+                // Tuned for crisp 1.1 km neighborhood driving (feels tight & controllable in streets!)
+                let accel = if self.boost_active { 42.0 } else { 24.0 };
+                let max_fwd = if self.boost_active { 46.0 } else { 30.0 };
+                let max_rev = -12.0;
+
+                if self.throttle_input > 0.01 {
+                    v_fwd += self.throttle_input * accel * sdt;
+                } else if self.throttle_input < -0.01 {
+                    let mult = if v_fwd > 1.0 { 38.0 } else { 15.0 };
+                    v_fwd += self.throttle_input * mult * sdt;
+                } else {
+                    v_fwd *= (-2.1 * sdt).exp();
+                }
+                v_fwd = v_fwd.clamp(max_rev, max_fwd);
+
+                let speed_abs = v_fwd.abs();
+                let speed_factor = (speed_abs / 4.8).clamp(0.0, 1.0);
+                let dir_sign = if v_fwd >= -0.3 { 1.0 } else { -1.0 };
+                self.drifting = self.drift_input && speed_abs > 5.5;
+                let turn_rate = if self.drifting { 2.75 } else { 2.15 };
+                if speed_factor > 0.01 {
+                    self.car_yaw = wrap_angle(self.car_yaw - self.steer_input * turn_rate * speed_factor * dir_sign * sdt);
+                }
+
+                let (sy2, cy2) = self.car_yaw.sin_cos();
+                let fwd2 = Vec3::new(-sy2, 0.0, -cy2);
+                let right2 = Vec3::new(cy2, 0.0, -sy2);
+
+                let lat_grip = if self.drifting { 2.1 } else { 8.4 };
+                v_lat *= (-lat_grip * sdt).exp();
+                if self.drifting {
+                    v_lat += self.steer_input * (speed_abs * 0.18) * sdt;
+                }
+
+                self.car_vel = fwd2.scale(v_fwd).add(right2.scale(v_lat));
+                self.car_pos.x += self.car_vel.x * sdt;
+                self.car_pos.z += self.car_vel.z * sdt;
+
+                // District bounds clamp
+                if self.car_pos.x < WORLD_MIN_X {
+                    self.car_pos.x = WORLD_MIN_X;
+                    self.car_vel.x = self.car_vel.x.abs() * 0.35;
+                    hit_wall = true;
+                } else if self.car_pos.x > WORLD_MAX_X {
+                    self.car_pos.x = WORLD_MAX_X;
+                    self.car_vel.x = -self.car_vel.x.abs() * 0.35;
+                    hit_wall = true;
+                }
+                if self.car_pos.z < WORLD_MIN_Z {
+                    self.car_pos.z = WORLD_MIN_Z;
+                    self.car_vel.z = self.car_vel.z.abs() * 0.35;
+                    hit_wall = true;
+                } else if self.car_pos.z > WORLD_MAX_Z {
+                    self.car_pos.z = WORLD_MAX_Z;
+                    self.car_vel.z = -self.car_vel.z.abs() * 0.35;
+                    hit_wall = true;
+                }
+
+                // 3-iteration solid collision resolution against ALL OBB buildings/walls/buses & Circle trees/poles!
+                let car_r = 1.48_f32;
+                for _iter in 0..3 {
+                    let mut any = false;
+                    for b in &colliders.obbs {
+                        if let Some(imp) = resolve_circle_obb(
+                            &mut self.car_pos.x,
+                            &mut self.car_pos.z,
+                            &mut self.car_vel.x,
+                            &mut self.car_vel.z,
+                            car_r,
+                            b,
+                        ) {
+                            any = true;
+                            if imp > max_impact {
+                                max_impact = imp;
+                            }
+                            if imp > 3.5 {
+                                hit_wall = true;
+                            }
                         }
                     }
+                    for c in &colliders.circles {
+                        if let Some(imp) = resolve_circle_circle(
+                            &mut self.car_pos.x,
+                            &mut self.car_pos.z,
+                            &mut self.car_vel.x,
+                            &mut self.car_vel.z,
+                            car_r,
+                            c,
+                        ) {
+                            any = true;
+                            if imp > max_impact {
+                                max_impact = imp;
+                            }
+                            if imp > 3.5 {
+                                hit_wall = true;
+                            }
+                        }
+                    }
+                    if !any {
+                        break;
+                    }
                 }
+
+                v_fwd_last = self.car_vel.dot(fwd2);
+                v_lat_last = self.car_vel.dot(right2);
             }
 
-            if hit_wall {
-                self.trauma = (self.trauma + 0.32).min(0.82);
+            if hit_wall && max_impact > 2.0 {
+                self.trauma = (self.trauma + 0.28).min(0.75);
                 self.ev_wall = self.ev_wall.wrapping_add(1);
+                let gy = self.car_pos.y + 0.5;
                 for _ in 0..8 {
                     let vx = (self.rand01() - 0.5) * 6.0;
                     let vy = 2.0 + self.rand01() * 3.0;
                     let vz = (self.rand01() - 0.5) * 6.0;
-                    self.spawn_particle(self.car_pos.x, 0.7, self.car_pos.z, vx, vy, vz, 0.42, [0.98, 0.62, 0.24], 1.4);
+                    self.spawn_particle(self.car_pos.x, gy, self.car_pos.z, vx, vy, vz, 0.38, [0.98, 0.62, 0.24], 1.4);
                 }
             }
 
-            self.speed_ms = self.car_vel.length();
-            self.wheel_spin -= v_fwd * dt / 0.38;
+            self.speed_ms = (self.car_vel.x * self.car_vel.x + self.car_vel.z * self.car_vel.z).sqrt();
+            self.wheel_spin -= v_fwd_last * dt / 0.38;
             self.steer_visual = damp(self.steer_visual, self.steer_input * 0.44, 12.0, dt);
-            self.chassis_pitch = damp(self.chassis_pitch, -self.throttle_input * 0.036, 9.0, dt);
-            self.chassis_roll = damp(self.chassis_roll, self.steer_input * (speed_abs / 28.0).clamp(0.0, 1.0) * 0.068, 9.0, dt);
+            self.chassis_pitch = damp(self.chassis_pitch, -self.throttle_input * 0.032, 9.0, dt);
+            let speed_abs = v_fwd_last.abs();
+            self.chassis_roll = damp(self.chassis_roll, self.steer_input * (speed_abs / 24.0).clamp(0.0, 1.0) * 0.06, 9.0, dt);
 
-            self.gear = if v_fwd < -0.6 {
+            self.gear = if v_fwd_last < -0.6 {
                 -1
             } else if self.speed_ms < 0.8 {
                 0
-            } else if self.speed_ms < 9.0 {
+            } else if self.speed_ms < 7.5 {
                 1
-            } else if self.speed_ms < 18.0 {
+            } else if self.speed_ms < 14.0 {
                 2
-            } else if self.speed_ms < 28.0 {
+            } else if self.speed_ms < 21.0 {
                 3
-            } else if self.speed_ms < 40.0 {
+            } else if self.speed_ms < 29.0 {
                 4
             } else {
                 5
             };
 
-            if (self.drifting || v_lat.abs() > 4.2) && self.speed_ms > 5.0 {
+            let (sy2, cy2) = self.car_yaw.sin_cos();
+            let fwd2 = Vec3::new(-sy2, 0.0, -cy2);
+            let right2 = Vec3::new(cy2, 0.0, -sy2);
+            if (self.drifting || v_lat_last.abs() > 3.8) && self.speed_ms > 4.5 {
                 for side in [-0.95_f32, 0.95_f32] {
                     let wp = self.car_pos.sub(fwd2.scale(1.4)).add(right2.scale(side));
                     let jx = (self.rand01() - 0.5) * 1.2;
                     let jy = 0.5 + self.rand01() * 0.8;
                     let jz = (self.rand01() - 0.5) * 1.2;
-                    self.spawn_particle(wp.x, 0.3, wp.z, jx, jy, jz, 0.55, [0.62, 0.72, 0.80], 1.8);
+                    self.spawn_particle(wp.x, self.car_pos.y + 0.14, wp.z, jx, jy, jz, 0.52, [0.68, 0.72, 0.76], 1.7);
                 }
             }
             if self.boost_active {
@@ -618,30 +703,60 @@ impl WorldState {
                     let ex = -fwd2.x * 7.5 + (self.rand01() - 0.5) * 1.4;
                     let ey = 0.2 + self.rand01() * 0.5;
                     let ez = -fwd2.z * 7.5 + (self.rand01() - 0.5) * 1.4;
-                    self.spawn_particle(ep.x, 0.55, ep.z, ex, ey, ez, 0.28, [0.18, 0.88, 1.0], 1.55);
+                    self.spawn_particle(ep.x, self.car_pos.y + 0.35, ep.z, ex, ey, ez, 0.28, [0.18, 0.88, 1.0], 1.5);
                 }
             }
         } else {
             self.steer_visual = damp(self.steer_visual, 0.0, 6.0, dt);
-            self.title_angle += dt * (if self.reduced_motion { 0.0 } else { 0.14 });
+            self.title_angle += dt * (if self.reduced_motion { 0.0 } else { 0.12 });
         }
 
-        // Update local AI ambient traffic cruising around the player's Jamshedpur sector
-        let px = self.car_pos.x;
-        let pz = self.car_pos.z;
-        for i in 0..self.traffic.len() {
-            let (tsy, tcy) = self.traffic[i].yaw.sin_cos();
-            let spd = self.traffic[i].speed;
-            self.traffic[i].x += -tsy * spd * dt;
-            self.traffic[i].z += -tcy * spd * dt;
-            // Respawn gracefully ahead/around the player when far away
-            if (self.traffic[i].x - px).hypot(self.traffic[i].z - pz) > 360.0 {
-                let ang = self.rand01() * 2.0 * PI;
-                let dist = 120.0 + self.rand01() * 160.0;
-                let lane_dir = self.traffic[i].lane_dir;
-                self.traffic[i].x = px + ang.cos() * dist;
-                self.traffic[i].z = pz + ang.sin() * dist;
-                self.traffic[i].yaw = ang + PI * 0.5 * lane_dir;
+        // Exact 4-wheel ground contact & suspension tilt (ZERO floating!)
+        let (target_y, target_pitch, target_roll) = self.sample_ground(terrain);
+        self.car_pos.y = damp(self.car_pos.y, target_y, 26.0, dt);
+        self.ground_pitch = damp(self.ground_pitch, target_pitch, 16.0, dt);
+        self.ground_roll = damp(self.ground_roll, target_roll, 16.0, dt);
+
+        // Update AI ambient traffic cars strictly along REAL OSM road polylines!
+        if !paths.is_empty() {
+            for tc in &mut self.traffic {
+                let path = match paths.get(tc.path_idx) {
+                    Some(p) if p.pts.len() >= 2 => p,
+                    _ => continue,
+                };
+                let (ax, az) = path.pts[tc.seg_idx];
+                let next_idx = (tc.seg_idx as i32 + tc.dir).clamp(0, path.pts.len() as i32 - 1) as usize;
+                let (bx, bz) = path.pts[next_idx];
+                let dx = bx - ax;
+                let dz = bz - az;
+                let seg_len = dx.hypot(dz).max(0.1);
+                tc.t += tc.speed * dt / seg_len;
+                while tc.t >= 1.0 {
+                    tc.t -= 1.0;
+                    let nseg = tc.seg_idx as i32 + tc.dir;
+                    if nseg <= 0 {
+                        tc.seg_idx = 0;
+                        tc.dir = 1;
+                    } else if nseg >= path.pts.len() as i32 - 1 {
+                        tc.seg_idx = path.pts.len() - 1;
+                        tc.dir = -1;
+                    } else {
+                        tc.seg_idx = nseg as usize;
+                    }
+                }
+                let (ax2, az2) = path.pts[tc.seg_idx];
+                let n2 = (tc.seg_idx as i32 + tc.dir).clamp(0, path.pts.len() as i32 - 1) as usize;
+                let (bx2, bz2) = path.pts[n2];
+                let sdx = bx2 - ax2;
+                let sdz = bz2 - az2;
+                let sl = sdx.hypot(sdz).max(0.1);
+                // Keep slightly to the left lane (India drives on the left!)
+                let lane_nx = sdz / sl;
+                let lane_nz = -sdx / sl;
+                let lane_off = (path.hw * 0.42).min(1.8);
+                tc.x = ax2 + sdx * tc.t + lane_nx * lane_off;
+                tc.z = az2 + sdz * tc.t + lane_nz * lane_off;
+                tc.yaw = (-sdx).atan2(-sdz);
             }
         }
 
@@ -651,20 +766,20 @@ impl WorldState {
             let dx = cone.x - self.car_pos.x;
             let dz = cone.z - self.car_pos.z;
             let d2 = dx * dx + dz * dz;
-            if d2 < 2.6 * 2.6 && self.speed_ms > 0.8 {
+            if d2 < 2.2 * 2.2 && self.speed_ms > 0.8 {
                 let d = d2.sqrt().max(0.05);
                 let nx = dx / d;
                 let nz = dz / d;
-                let impact = self.speed_ms * 1.1 + 5.0;
-                cone.vx = nx * impact + self.car_vel.x * 0.55;
-                cone.vz = nz * impact + self.car_vel.z * 0.55;
-                cone.vy = 3.2 + (self.speed_ms * 0.14).min(4.0);
+                let impact = self.speed_ms * 1.1 + 4.5;
+                cone.vx = nx * impact + self.car_vel.x * 0.5;
+                cone.vz = nz * impact + self.car_vel.z * 0.5;
+                cone.vy = 2.8 + (self.speed_ms * 0.14).min(3.8);
                 cone.tilt_vel = 9.0;
                 if !cone.hit {
                     cone.hit = true;
                     self.cones_hit += 1;
                 }
-                self.trauma = (self.trauma + 0.14).min(0.8);
+                self.trauma = (self.trauma + 0.12).min(0.75);
                 self.ev_cone = self.ev_cone.wrapping_add(1);
                 cone_bursts.push((cone.x, cone.z));
             }
@@ -684,11 +799,12 @@ impl WorldState {
             }
         }
         for (cx, cz) in cone_bursts {
+            let cy = terrain.height_at(cx, cz) + 0.35;
             for _ in 0..6 {
                 let vx = (self.rand01() - 0.5) * 4.5;
                 let vy = 1.8 + self.rand01() * 2.5;
                 let vz = (self.rand01() - 0.5) * 4.5;
-                self.spawn_particle(cx, 0.5, cz, vx, vy, vz, 0.42, [0.95, 0.45, 0.14], 1.3);
+                self.spawn_particle(cx, cy, cz, vx, vy, vz, 0.42, [0.95, 0.45, 0.14], 1.3);
             }
         }
 
@@ -700,29 +816,30 @@ impl WorldState {
             }
             let dx = tok.x - self.car_pos.x;
             let dz = tok.z - self.car_pos.z;
-            if dx * dx + dz * dz < 4.5 * 4.5 {
+            if dx * dx + dz * dz < 4.2 * 4.2 {
                 tok.collected = true;
                 self.tokens_collected += 1;
                 self.boost_charge = 1.0;
-                self.boost_timer = 1.5;
-                self.trauma = (self.trauma + 0.18).min(0.8);
+                self.boost_timer = 1.4;
+                self.trauma = (self.trauma + 0.16).min(0.75);
                 self.ev_token = self.ev_token.wrapping_add(1);
                 token_bursts.push((tok.x, tok.z));
             }
         }
         for (tx, tz) in token_bursts {
+            let ty = terrain.height_at(tx, tz) + 1.2;
             for _ in 0..14 {
                 let a = self.rand01() * 2.0 * PI;
                 let spd = 2.5 + self.rand01() * 5.0;
                 let vy = 1.6 + self.rand01() * 3.0;
                 let col = if self.rand01() > 0.4 { [0.13, 0.85, 0.96] } else { [0.92, 0.54, 0.20] };
-                self.spawn_particle(tx, 1.3, tz, a.cos() * spd, vy, a.sin() * spd, 0.65, col, 1.9);
+                self.spawn_particle(tx, ty, tz, a.cos() * spd, vy, a.sin() * spd, 0.65, col, 1.9);
             }
         }
 
-        // Clear GPS waypoint once player arrives within 28m
+        // Clear GPS waypoint once player arrives within 22m
         if let Some((gx, gz)) = self.gps_target {
-            if (self.car_pos.x - gx).hypot(self.car_pos.z - gz) < 28.0 {
+            if (self.car_pos.x - gx).hypot(self.car_pos.z - gz) < 22.0 {
                 self.gps_target = None;
             }
         }
@@ -737,13 +854,14 @@ impl WorldState {
                 p.vy -= 1.2 * dt;
                 p.vx *= (-1.5 * dt).exp();
                 p.vz *= (-1.5 * dt).exp();
-                if p.y < 0.12 {
-                    p.y = 0.12;
+                let py = terrain.height_at(p.x, p.z) + 0.08;
+                if p.y < py {
+                    p.y = py;
                 }
             }
         }
 
-        // Active drive-in district pad
+        // Active anchor pad
         let mut active = -1;
         let mut best_d = PAD_RADIUS;
         for d in &DISTRICTS {
@@ -762,26 +880,36 @@ impl WorldState {
 
         match self.camera_mode {
             0 => {
-                let ang = 0.45 + self.title_angle.sin() * 0.25;
-                let dist = 12.2;
-                let target_eye = Vec3::new(self.car_pos.x + ang.sin() * dist + 2.0, 4.9, self.car_pos.z + ang.cos() * dist);
-                let target_look = Vec3::new(self.car_pos.x - 1.8, 1.8, self.car_pos.z - 8.5);
+                // Hero title view right on Road No. 4 framing sports coupe + DAV BISTUPUR arch cleanly on the right
+                let sway = self.title_angle.sin() * 1.4;
+                let right = Vec3::new(ccy, 0.0, -csy);
+                let target_eye = self.car_pos.sub(cfwd.scale(14.0)).sub(right.scale(8.5 - sway)).add(Vec3::new(0.0, 4.4, 0.0));
+                let target_look = self.car_pos.add(cfwd.scale(11.0)).sub(right.scale(5.5)).add(Vec3::new(0.0, 2.3, 0.0));
                 self.cam_pos = damp_vec3(self.cam_pos, target_eye, 4.5, dt);
                 self.cam_target = damp_vec3(self.cam_target, target_look, 4.5, dt);
                 self.cam_fov = damp(self.cam_fov, 54.0_f32.to_radians(), 4.5, dt);
             }
             1 => {
-                let back_dist = 8.8 + self.speed_ms * 0.08;
-                let height = 4.1 + self.speed_ms * 0.025;
-                let desired_eye = self.car_pos.sub(cfwd.scale(back_dist)).add(Vec3::new(0.0, height, 0.0));
-                let desired_look = self.car_pos.add(cfwd.scale(5.5)).add(Vec3::new(0.0, 1.15, 0.0));
-                self.cam_pos = damp_vec3(self.cam_pos, desired_eye, 7.2, dt);
-                self.cam_target = damp_vec3(self.cam_target, desired_look, 9.5, dt);
-                let fov_deg = 54.0 + (self.speed_ms / 52.0).clamp(0.0, 1.0) * 12.0 + if self.boost_active { 5.0 } else { 0.0 };
+                let back_dist = 8.4 + self.speed_ms * 0.07;
+                let height = 3.75 + self.speed_ms * 0.025;
+                let desired_look = self.car_pos.add(cfwd.scale(5.2)).add(Vec3::new(0.0, 1.15, 0.0));
+                let ray_dir = cfwd.scale(-1.0);
+                // Camera wall collision: pull forward if any building/compound wall blocks chase cam!
+                let safe_d = ray_cast_obbs(self.car_pos.x, self.car_pos.z, ray_dir.x, ray_dir.z, back_dist, &colliders.obbs);
+                let actual_back = (safe_d - 0.85).clamp(2.8, back_dist);
+                let mut desired_eye = self.car_pos.sub(cfwd.scale(actual_back)).add(Vec3::new(0.0, height, 0.0));
+                // Keep camera safely above real terrain surface!
+                let min_cam_y = terrain.height_at(desired_eye.x, desired_eye.z) + 1.45;
+                if desired_eye.y < min_cam_y {
+                    desired_eye.y = min_cam_y;
+                }
+                self.cam_pos = damp_vec3(self.cam_pos, desired_eye, 8.2, dt);
+                self.cam_target = damp_vec3(self.cam_target, desired_look, 10.5, dt);
+                let fov_deg = 54.0 + (self.speed_ms / 40.0).clamp(0.0, 1.0) * 11.0 + if self.boost_active { 4.5 } else { 0.0 };
                 self.cam_fov = damp(self.cam_fov, fov_deg.to_radians(), 6.0, dt);
             }
             _ => {
-                let desired_eye = self.car_pos.add(Vec3::new(0.0, 68.0, 32.0));
+                let desired_eye = self.car_pos.add(Vec3::new(0.0, 62.0, 28.0));
                 let desired_look = self.car_pos.add(Vec3::new(0.0, 0.5, -2.0));
                 self.cam_pos = damp_vec3(self.cam_pos, desired_eye, 6.2, dt);
                 self.cam_target = damp_vec3(self.cam_target, desired_look, 8.0, dt);
@@ -794,11 +922,11 @@ impl WorldState {
         if self.reduced_motion || self.trauma <= 0.001 {
             return Vec3::new(0.0, 0.0, 0.0);
         }
-        let s = self.trauma * self.trauma * 0.42;
+        let s = self.trauma * self.trauma * 0.36;
         Vec3::new(
             (self.time * 47.0).sin() * s,
             (self.time * 61.0).cos() * s * 0.6,
-            (self.time * 39.0).sin() * s * 0.5,
+            (self.time * 53.0).sin() * s * 0.7,
         )
     }
 }

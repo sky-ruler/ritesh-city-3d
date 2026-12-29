@@ -1,20 +1,19 @@
-//! RITESH.CITY — Max-Detail Real Jamshedpur 3D Clone.
+//! RITESH.CITY — Exact Bistupur Contractors Area (DAV Public School, Bistupur) 3D Clone.
 //! Pure Rust + WebGL2 + WebAssembly with:
-//!   - Real AWS Terrarium DEM terrain + Dalma Hills (JTRN v1)
-//!   - 7,470 far-field Jamshedpur skyline silhouettes (JSKY v1)
-//!   - 669 async-streamed 512m JPK2 v2 chunks (191,280 real Overture buildings + OSM roads + Dimna Dam)
-//!   - Handcrafted hero landmarks (Dimna Dam wall, Tata Steel Works, Mango/Adityapur Bridges, Jubilee Park, Stadiums, Tatanagar Jn, P&M Mall)
-//!   - 4 live sky moods with drifting FBM clouds (Golden Daylight default, Dusk, Sunset, Midnight Neon)
+//!   - High-resolution exact single-source-of-truth terrain (161x161 JTRN v1, 6.875m cells)
+//!   - Road-cleared exact Overture + OSM buildings, layered asphalt roads, raised curbs, sidewalks, grass & trees (JFOC v1)
+//!   - Photo-matched, 100%-solid D.A.V. Public School, Bistupur campus
+//!   - Bulletproof OBB + Circle collisions (zero pass-through!), 4-wheel slope suspension & camera wall raycast
 
+mod collision;
+mod focus;
 mod landmarks;
 mod math;
 mod mesh;
 mod shaders;
 mod terrain;
-mod tiles;
 mod world;
 
-use std::collections::HashMap;
 use std::f32::consts::PI;
 
 use wasm_bindgen::prelude::*;
@@ -24,11 +23,12 @@ use web_sys::{
     WebGlUniformLocation, WebGlVertexArrayObject,
 };
 
+use collision::Colliders;
+use focus::{RoadPath, ROAD_Y_OFF};
 use math::{Mat4, Vec3};
 use mesh::MeshBuilder;
 use terrain::Terrain;
-use tiles::{Aabb, TILE_SIZE};
-use world::{WorldState, DISTRICTS, MAX_PARTICLES, SAFE_ZONES};
+use world::{WorldState, DISTRICTS, MAX_PARTICLES};
 
 struct GpuMesh {
     vao: WebGlVertexArrayObject,
@@ -44,11 +44,6 @@ impl GpuMesh {
         gl.delete_buffer(Some(&self.vbo));
         gl.delete_buffer(Some(&self.ebo));
     }
-}
-
-struct GpuChunk {
-    mesh: GpuMesh,
-    colliders: Vec<Aabb>,
 }
 
 struct WorldUniforms {
@@ -89,7 +84,7 @@ pub struct GameEngine {
     height: f32,
     dpr: f32,
     paused: bool,
-    quality: i32, // 0 = Balanced, 1 = High, 2 = Ultra
+    quality: i32,
 
     sky_prog: WebGlProgram,
     sky_vao: WebGlVertexArrayObject,
@@ -110,18 +105,19 @@ pub struct GameEngine {
 
     terrain: Terrain,
     terrain_mesh: GpuMesh,
-    skyline_mesh: Option<GpuMesh>,
+    focus_mesh: Option<GpuMesh>,
     landmarks_mesh: GpuMesh,
     car_mesh: GpuMesh,
     wheel_mesh: GpuMesh,
     cone_mesh: GpuMesh,
     token_mesh: GpuMesh,
-    ring_mesh: GpuMesh,
     beam_mesh: GpuMesh,
     traffic_meshes: [GpuMesh; 3],
 
-    chunks: HashMap<(i16, i16), GpuChunk>,
-    local_colliders: Vec<Aabb>,
+    focus_colliders: Colliders,
+    landmark_colliders: Colliders,
+    all_colliders: Colliders,
+    traffic_paths: Vec<RoadPath>,
 
     world: WorldState,
     last_view_proj: Mat4,
@@ -161,19 +157,19 @@ impl GameEngine {
 
         let terrain = Terrain::empty();
         let terrain_mesh = upload_mesh(&gl, &terrain.build_mesh())?;
-        let landmarks_mesh = upload_mesh(&gl, &landmarks::build_hero_landmarks(&terrain))?;
+        let (lm_mb, landmark_colliders) = landmarks::build_focus_landmarks(&terrain);
+        let landmarks_mesh = upload_mesh(&gl, &lm_mb)?;
 
         let car_mesh = upload_mesh(&gl, &mesh::build_car_chassis())?;
         let wheel_mesh = upload_mesh(&gl, &mesh::build_wheel())?;
         let cone_mesh = upload_mesh(&gl, &mesh::build_cone())?;
         let token_mesh = upload_mesh(&gl, &mesh::build_token())?;
-        let ring_mesh = upload_mesh(&gl, &mesh::build_beacon_ring())?;
         let beam_mesh = upload_mesh(&gl, &mesh::build_gps_beam())?;
 
         let traffic_meshes = [
-            upload_mesh(&gl, &mesh::build_traffic_car([0.62, 0.66, 0.72]))?,
-            upload_mesh(&gl, &mesh::build_traffic_car([0.72, 0.28, 0.16]))?,
-            upload_mesh(&gl, &mesh::build_traffic_car([0.16, 0.44, 0.52]))?,
+            upload_mesh(&gl, &mesh::build_traffic_car([0.66, 0.70, 0.74]))?,
+            upload_mesh(&gl, &mesh::build_traffic_car([0.74, 0.24, 0.16]))?,
+            upload_mesh(&gl, &mesh::build_traffic_car([0.14, 0.42, 0.56]))?,
         ];
 
         let glow_vao = gl.create_vertex_array().ok_or("Failed glow VAO")?;
@@ -236,13 +232,16 @@ impl GameEngine {
         gl.cull_face(GL::BACK);
         gl.clear_color(0.45, 0.62, 0.78, 1.0);
 
+        let mut all_colliders = Colliders::new();
+        all_colliders.extend_from(&landmark_colliders);
+
         Ok(GameEngine {
             gl,
             width: 1280.0,
             height: 720.0,
             dpr: 1.0,
             paused: false,
-            quality: 1,
+            quality: 2,
             sky_prog,
             sky_vao,
             sky_u,
@@ -258,17 +257,18 @@ impl GameEngine {
             part_scratch: Vec::with_capacity(MAX_PARTICLES * 8),
             terrain,
             terrain_mesh,
-            skyline_mesh: None,
+            focus_mesh: None,
             landmarks_mesh,
             car_mesh,
             wheel_mesh,
             cone_mesh,
             token_mesh,
-            ring_mesh,
             beam_mesh,
             traffic_meshes,
-            chunks: HashMap::new(),
-            local_colliders: Vec::new(),
+            focus_colliders: Colliders::new(),
+            landmark_colliders,
+            all_colliders,
+            traffic_paths: Vec::new(),
             world: WorldState::new(),
             last_view_proj: Mat4::identity(),
             last_draw_calls: 0,
@@ -276,73 +276,64 @@ impl GameEngine {
         })
     }
 
-    /// Loads real AWS Terrarium DEM terrain + landcover (`www/terrain.bin`, `JTRN` v1)
-    /// and rebuilds all handcrafted Jamshedpur hero landmarks onto exact terrain elevation.
+    /// Loads high-resolution 161x161 Bistupur DEM terrain (`www/terrain.bin`, `JTRN` v1)
+    /// and rebuilds the photo-matched solid DAV Bistupur campus right onto exact elevation.
     pub fn load_terrain_data(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
         let terr = Terrain::from_bytes(bytes).map_err(|e| JsValue::from_str(&e))?;
         let new_t_mesh = upload_mesh(&self.gl, &terr.build_mesh())?;
-        let new_l_mesh = upload_mesh(&self.gl, &landmarks::build_hero_landmarks(&terr))?;
+        let (lm_mb, lm_col) = landmarks::build_focus_landmarks(&terr);
+        let new_l_mesh = upload_mesh(&self.gl, &lm_mb)?;
         self.terrain_mesh.delete(&self.gl);
         self.landmarks_mesh.delete(&self.gl);
         self.terrain = terr;
         self.terrain_mesh = new_t_mesh;
         self.landmarks_mesh = new_l_mesh;
-        self.world.car_pos.y = self.terrain.height_at(self.world.car_pos.x, self.world.car_pos.z) + 0.22;
+        self.landmark_colliders = lm_col;
+        self.rebuild_colliders();
+        self.world.seat_on_terrain(&self.terrain);
         Ok(())
     }
 
-    /// Loads 7,470 far-field Jamshedpur skyline silhouettes (`www/skyline.bin`, `JSKY` v1).
-    pub fn load_skyline_data(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
-        let mb = terrain::build_skyline_mesh(bytes).map_err(|e| JsValue::from_str(&e))?;
-        let mesh = upload_mesh(&self.gl, &mb)?;
-        if let Some(old) = self.skyline_mesh.take() {
+    /// Loads the complete road-cleared 1.1 km Bistupur Contractors Area (`www/focus.bin`, `JFOC` v1).
+    pub fn load_focus_data(&mut self, bytes: &[u8]) -> Result<u32, JsValue> {
+        let scene = focus::build_focus_scene(bytes, &self.terrain).map_err(|e| JsValue::from_str(&e))?;
+        let mesh = upload_mesh(&self.gl, &scene.mesh)?;
+        let tris = mesh.tri_count;
+        if let Some(old) = self.focus_mesh.replace(mesh) {
             old.delete(&self.gl);
         }
-        self.skyline_mesh = Some(mesh);
-        Ok(())
-    }
-
-    /// Ingests an asynchronously streamed `JPK2` v2 chunk (`www/chunks/t_<tx>_<tz>.bin`).
-    pub fn ingest_chunk(&mut self, tx: i16, tz: i16, bytes: &[u8]) -> Result<u32, JsValue> {
-        let data = tiles::build_chunk_v2(tx, tz, bytes, &self.terrain, &SAFE_ZONES, self.quality)
-            .map_err(|e| JsValue::from_str(&e))?;
-        if data.mesh.is_empty() {
-            return Ok(0);
-        }
-        let mesh = upload_mesh(&self.gl, &data.mesh)?;
-        let tris = mesh.tri_count;
-        if let Some(old) = self.chunks.insert((tx, tz), GpuChunk { mesh, colliders: data.colliders }) {
-            old.mesh.delete(&self.gl);
-        }
+        self.focus_colliders = scene.colliders;
+        self.traffic_paths = scene.traffic_paths;
+        self.world.traffic = world::init_road_traffic(&self.traffic_paths);
+        self.rebuild_colliders();
+        self.world.seat_on_terrain(&self.terrain);
         Ok(tris)
     }
 
-    pub fn has_chunk(&self, tx: i16, tz: i16) -> bool {
-        self.chunks.contains_key(&(tx, tz))
+    fn rebuild_colliders(&mut self) {
+        self.all_colliders.clear();
+        self.all_colliders.extend_from(&self.landmark_colliders);
+        self.all_colliders.extend_from(&self.focus_colliders);
     }
 
-    pub fn evict_distant_chunks(&mut self, keep_radius: i16) {
-        let ctx = (self.world.car_pos.x / TILE_SIZE).floor() as i16;
-        let ctz = (self.world.car_pos.z / TILE_SIZE).floor() as i16;
-        let gl = &self.gl;
-        let stale: Vec<(i16, i16)> = self
-            .chunks
-            .keys()
-            .copied()
-            .filter(|&(tx, tz)| (tx - ctx).abs() > keep_radius || (tz - ctz).abs() > keep_radius)
-            .collect();
-        for key in stale {
-            if let Some(ch) = self.chunks.remove(&key) {
-                ch.mesh.delete(gl);
-            }
-        }
+    // Legacy no-op shims so existing UI bindings stay 100% safe without errors
+    pub fn load_skyline_data(&mut self, _bytes: &[u8]) -> Result<(), JsValue> {
+        Ok(())
     }
 
-    pub fn clear_all_chunks(&mut self) {
-        let gl = &self.gl;
-        for (_, ch) in self.chunks.drain() {
-            ch.mesh.delete(gl);
-        }
+    pub fn ingest_chunk(&mut self, _tx: i16, _tz: i16, _bytes: &[u8]) -> Result<u32, JsValue> {
+        Ok(0)
+    }
+
+    pub fn has_chunk(&self, _tx: i16, _tz: i16) -> bool {
+        true
+    }
+
+    pub fn evict_distant_chunks(&mut self, _keep_radius: i16) {}
+    pub fn clear_all_chunks(&mut self) {}
+
+    pub fn collider_count(&self) -> u32 {
+        (self.all_colliders.obbs.len() + self.all_colliders.circles.len()) as u32
     }
 
     pub fn resize(&mut self, css_w: f32, css_h: f32, dpr: f32) {
@@ -384,7 +375,6 @@ impl GameEngine {
 
     pub fn cycle_quality(&mut self) -> i32 {
         self.quality = (self.quality + 1) % 3;
-        self.clear_all_chunks();
         self.quality
     }
 
@@ -399,17 +389,17 @@ impl GameEngine {
 
     pub fn reset_car(&mut self) {
         self.world.reset_car();
-        self.world.car_pos.y = self.terrain.height_at(self.world.car_pos.x, self.world.car_pos.z) + 0.22;
+        self.world.seat_on_terrain(&self.terrain);
     }
 
     pub fn teleport_to_district(&mut self, id: i32) {
         self.world.teleport_to_district(id);
-        self.world.car_pos.y = self.terrain.height_at(self.world.car_pos.x, self.world.car_pos.z) + 0.22;
+        self.world.seat_on_terrain(&self.terrain);
     }
 
     pub fn teleport_to_xz(&mut self, x: f32, z: f32, yaw: f32) {
         self.world.teleport_to_xz(x, z, yaw);
-        self.world.car_pos.y = self.terrain.height_at(self.world.car_pos.x, self.world.car_pos.z) + 0.22;
+        self.world.seat_on_terrain(&self.terrain);
     }
 
     pub fn set_gps_target(&mut self, x: f32, z: f32) {
@@ -426,18 +416,7 @@ impl GameEngine {
 
     pub fn step_and_render(&mut self, dt: f32) {
         if !self.paused {
-            let ctx = (self.world.car_pos.x / TILE_SIZE).floor() as i16;
-            let ctz = (self.world.car_pos.z / TILE_SIZE).floor() as i16;
-            self.local_colliders.clear();
-            for dx in -1..=1 {
-                for dz in -1..=1 {
-                    if let Some(ch) = self.chunks.get(&(ctx + dx, ctz + dz)) {
-                        self.local_colliders.extend_from_slice(&ch.colliders);
-                    }
-                }
-            }
-            let ground_y = self.terrain.height_at(self.world.car_pos.x, self.world.car_pos.z);
-            self.world.step(dt, &self.local_colliders, ground_y);
+            self.world.step(dt, &self.all_colliders, &self.terrain, &self.traffic_paths);
         }
         self.render();
     }
@@ -483,7 +462,7 @@ impl GameEngine {
         let m = &self.last_view_proj.m;
         for d in &DISTRICTS {
             let px = d.arch_x;
-            let py = self.terrain.height_at(d.arch_x, d.arch_z) + 9.2;
+            let py = self.terrain.height_at(d.arch_x, d.arch_z) + 10.5;
             let pz = d.arch_z;
             let cx = m[0] * px + m[4] * py + m[8] * pz + m[12];
             let cy = m[1] * px + m[5] * py + m[9] * pz + m[13];
@@ -524,7 +503,7 @@ impl GameEngine {
     }
 
     pub fn loaded_tile_count(&self) -> u32 {
-        self.chunks.len() as u32
+        if self.focus_mesh.is_some() { 1 } else { 0 }
     }
 
     fn render(&mut self) {
@@ -537,8 +516,7 @@ impl GameEngine {
         let shake = w.shake_offset();
         let eye = w.cam_pos.add(shake);
         let target = w.cam_target.add(shake.scale(0.5));
-        // Long far plane (16 km) so real Dalma Hills massif renders cleanly on the northern horizon!
-        let proj = Mat4::perspective(w.cam_fov, aspect, 0.8, 16000.0);
+        let proj = Mat4::perspective(w.cam_fov, aspect, 0.45, 5000.0);
         let view = Mat4::look_at(eye, target, Vec3::new(0.0, 1.0, 0.0));
         let view_proj = proj.mul(view);
         self.last_view_proj = view_proj;
@@ -578,46 +556,27 @@ impl GameEngine {
         gl.uniform_matrix4fv_with_f32_array(self.world_u.model.as_ref(), false, &identity.m);
         gl.uniform_matrix3fv_with_f32_array(self.world_u.normal_mat.as_ref(), false, &identity.normal_mat3());
 
-        // Real 20km x 23.5km DEM Terrain + Dalma Hills
+        // Exact 161x161 grass terrain + horizon apron
         draw_mesh(gl, &self.terrain_mesh);
         draws += 1;
         tris += self.terrain_mesh.tri_count;
 
-        // Far-field Jamshedpur skyline silhouettes (7,470 real large/tall buildings)
-        if let Some(sky) = &self.skyline_mesh {
-            draw_mesh(gl, sky);
+        // Road-cleared exact Bistupur Contractors Area (roads, curbs, sidewalks, buildings, grass, water, trees, lamps)
+        if let Some(fm) = &self.focus_mesh {
+            draw_mesh(gl, fm);
             draws += 1;
-            tris += sky.tri_count;
+            tris += fm.tri_count;
         }
 
-        // Streamed ultra-dense JPK2 v2 chunks (191k real buildings, textured roads, dams, rivers, trees)
-        for ch in self.chunks.values() {
-            draw_mesh(gl, &ch.mesh);
-            draws += 1;
-            tris += ch.mesh.tri_count;
-        }
-
-        // Handcrafted hero Jamshedpur landmarks (Dimna Dam, Tata Steel, bridges, stadiums, Jubilee Park, Tatanagar Jn)
+        // Photo-matched solid DAV Public School, Bistupur campus
         draw_mesh(gl, &self.landmarks_mesh);
         draws += 1;
         tris += self.landmarks_mesh.tri_count;
 
-        // Rotating beacon ring above Sakchi RK monument
-        if w.car_pos.x.hypot(w.car_pos.z) < 900.0 {
-            let ry = self.terrain.height_at(0.0, 0.0);
-            let ring_bob = (w.time * 1.4).sin() * 0.25;
-            let ring_mat = Mat4::translation(Vec3::new(0.0, ry + 8.8 + ring_bob, 0.0))
-                .mul(Mat4::rotation_y(w.time * 0.55))
-                .mul(Mat4::rotation_x(0.28));
-            draw_model(gl, &self.world_u, &self.ring_mesh, ring_mat);
-            draws += 1;
-            tris += self.ring_mesh.tri_count;
-        }
-
-        // Ambient AI traffic cars seated on real terrain
+        // Ambient AI traffic cars driving strictly on real OSM roads
         for tc in &w.traffic {
-            if (tc.x - w.car_pos.x).hypot(tc.z - w.car_pos.z) < 520.0 {
-                let ty = self.terrain.height_at(tc.x, tc.z) + 0.18;
+            if (tc.x - w.car_pos.x).hypot(tc.z - w.car_pos.z) < 420.0 {
+                let ty = self.terrain.height_at(tc.x, tc.z) + ROAD_Y_OFF;
                 let tm = Mat4::translation(Vec3::new(tc.x, ty, tc.z)).mul(Mat4::rotation_y(tc.yaw));
                 let m = &self.traffic_meshes[tc.color_idx];
                 draw_model(gl, &self.world_u, m, tm);
@@ -626,9 +585,14 @@ impl GameEngine {
             }
         }
 
-        // Player sports coupe + 4 steered/spinning wheels
-        let car_base = Mat4::translation(Vec3::new(w.car_pos.x, w.car_pos.y, w.car_pos.z)).mul(Mat4::rotation_y(w.car_yaw));
-        let body_mat = car_base.mul(Mat4::rotation_x(w.chassis_pitch)).mul(Mat4::rotation_z(w.chassis_roll));
+        // Player sports coupe seated flush on exact 4-wheel ground plane + slope tilt!
+        let car_base = Mat4::translation(Vec3::new(w.car_pos.x, w.car_pos.y, w.car_pos.z))
+            .mul(Mat4::rotation_y(w.car_yaw))
+            .mul(Mat4::rotation_x(w.ground_pitch))
+            .mul(Mat4::rotation_z(w.ground_roll));
+        let body_mat = car_base
+            .mul(Mat4::rotation_x(w.chassis_pitch))
+            .mul(Mat4::rotation_z(w.chassis_roll));
         draw_model(gl, &self.world_u, &self.car_mesh, body_mat);
         draws += 1;
         tris += self.car_mesh.tri_count;
@@ -650,10 +614,10 @@ impl GameEngine {
             tris += self.wheel_mesh.tri_count;
         }
 
-        // Nearby knockable cones seated on real terrain
+        // Knockable cones seated flush on exact asphalt/ground surface
         for c in &w.cones {
-            if (c.x - w.car_pos.x).hypot(c.z - w.car_pos.z) < 420.0 {
-                let cy = self.terrain.height_at(c.x, c.z) + c.y + 0.18;
+            if (c.x - w.car_pos.x).hypot(c.z - w.car_pos.z) < 320.0 {
+                let cy = self.terrain.height_at(c.x, c.z) + ROAD_Y_OFF + c.y;
                 let cm = Mat4::translation(Vec3::new(c.x, cy, c.z)).mul(Mat4::rotation_x(c.tilt));
                 draw_model(gl, &self.world_u, &self.cone_mesh, cm);
                 draws += 1;
@@ -661,11 +625,11 @@ impl GameEngine {
             }
         }
 
-        // Nearby boost crystals seated on real terrain
+        // Boost crystals
         for t in &w.tokens {
-            if !t.collected && (t.x - w.car_pos.x).hypot(t.z - w.car_pos.z) < 600.0 {
+            if !t.collected && (t.x - w.car_pos.x).hypot(t.z - w.car_pos.z) < 420.0 {
                 let ty = self.terrain.height_at(t.x, t.z);
-                let bob = ty + 1.65 + (w.time * 2.8 + t.phase).sin() * 0.3;
+                let bob = ty + 1.45 + (w.time * 2.8 + t.phase).sin() * 0.25;
                 let tm = Mat4::translation(Vec3::new(t.x, bob, t.z)).mul(Mat4::rotation_y(w.time * 1.9 + t.phase));
                 draw_model(gl, &self.world_u, &self.token_mesh, tm);
                 draws += 1;
@@ -692,27 +656,26 @@ impl GameEngine {
         gl.uniform1f(self.glow_u.time.as_ref(), w.time);
         gl.bind_vertex_array(Some(&self.glow_vao));
 
-        // Soft car contact shadow
+        // Grounded soft car contact shadow right beneath tires (y = +0.025 above asphalt)
         gl.blend_func(GL::SRC_ALPHA, GL::ONE_MINUS_SRC_ALPHA);
-        let shadow_mat = car_base.mul(Mat4::translation(Vec3::new(0.0, 0.08, 0.0))).mul(Mat4::scale(Vec3::new(1.68, 1.0, 3.08)));
+        let shadow_mat = car_base
+            .mul(Mat4::translation(Vec3::new(0.0, 0.025, 0.0)))
+            .mul(Mat4::scale(Vec3::new(1.56, 1.0, 2.88)));
         gl.uniform_matrix4fv_with_f32_array(self.glow_u.model.as_ref(), false, &shadow_mat.m);
         gl.uniform3f(self.glow_u.color.as_ref(), 0.005, 0.008, 0.015);
-        gl.uniform1f(self.glow_u.alpha.as_ref(), 0.65);
+        gl.uniform1f(self.glow_u.alpha.as_ref(), 0.72);
         gl.uniform1f(self.glow_u.kind.as_ref(), 0.0);
         gl.draw_arrays(GL::TRIANGLES, 0, 6);
         draws += 1;
 
         gl.blend_func(GL::SRC_ALPHA, GL::ONE);
-        if w.boost_active || w.mood > 0 {
-            let under_mat = car_base.mul(Mat4::translation(Vec3::new(0.0, 0.1, 0.0))).mul(Mat4::scale(Vec3::new(1.9, 1.0, 3.1)));
+        if w.boost_active {
+            let under_mat = car_base
+                .mul(Mat4::translation(Vec3::new(0.0, 0.04, 0.0)))
+                .mul(Mat4::scale(Vec3::new(1.85, 1.0, 3.0)));
             gl.uniform_matrix4fv_with_f32_array(self.glow_u.model.as_ref(), false, &under_mat.m);
-            if w.boost_active {
-                gl.uniform3f(self.glow_u.color.as_ref(), 0.95, 0.56, 0.18);
-                gl.uniform1f(self.glow_u.alpha.as_ref(), 0.48);
-            } else {
-                gl.uniform3f(self.glow_u.color.as_ref(), 0.13, 0.85, 0.96);
-                gl.uniform1f(self.glow_u.alpha.as_ref(), 0.30);
-            }
+            gl.uniform3f(self.glow_u.color.as_ref(), 0.95, 0.56, 0.18);
+            gl.uniform1f(self.glow_u.alpha.as_ref(), 0.48);
             gl.uniform1f(self.glow_u.kind.as_ref(), 0.0);
             gl.draw_arrays(GL::TRIANGLES, 0, 6);
             draws += 1;
@@ -720,7 +683,9 @@ impl GameEngine {
 
         if w.headlights_on && w.mood > 0 {
             for side in [-0.72_f32, 0.72_f32] {
-                let beam_mat = car_base.mul(Mat4::translation(Vec3::new(side, 0.12, -6.4))).mul(Mat4::scale(Vec3::new(1.75, 1.0, 4.4)));
+                let beam_mat = car_base
+                    .mul(Mat4::translation(Vec3::new(side, 0.06, -6.4)))
+                    .mul(Mat4::scale(Vec3::new(1.75, 1.0, 4.4)));
                 gl.uniform_matrix4fv_with_f32_array(self.glow_u.model.as_ref(), false, &beam_mat.m);
                 gl.uniform3f(self.glow_u.color.as_ref(), 1.0, 0.88, 0.65);
                 gl.uniform1f(self.glow_u.alpha.as_ref(), if w.mood == 3 { 0.48 } else { 0.32 });
@@ -730,18 +695,18 @@ impl GameEngine {
             }
         }
 
-        // Pulsing district pads seated on terrain
+        // Subtle glowing ring marker ONLY at non-spawn anchor pads when driving close
         for d in &DISTRICTS {
-            if (d.pad_x - w.car_pos.x).hypot(d.pad_z - w.car_pos.z) > 780.0 {
+            if d.id == 0 || (d.pad_x - w.car_pos.x).hypot(d.pad_z - w.car_pos.z) > 220.0 {
                 continue;
             }
-            let py = self.terrain.height_at(d.pad_x, d.pad_z) + 0.24;
+            let py = self.terrain.height_at(d.pad_x, d.pad_z) + ROAD_Y_OFF + 0.04;
             let active = w.active_district == d.id as i32;
-            let rad = if active { 11.2 } else { 9.8 };
+            let rad = if active { 6.5 } else { 5.4 };
             let pm = Mat4::translation(Vec3::new(d.pad_x, py, d.pad_z)).mul(Mat4::scale(Vec3::new(rad, 1.0, rad)));
             gl.uniform_matrix4fv_with_f32_array(self.glow_u.model.as_ref(), false, &pm.m);
             gl.uniform3f(self.glow_u.color.as_ref(), d.accent[0], d.accent[1], d.accent[2]);
-            gl.uniform1f(self.glow_u.alpha.as_ref(), if active { 0.82 } else { 0.54 });
+            gl.uniform1f(self.glow_u.alpha.as_ref(), if active { 0.72 } else { 0.38 });
             gl.uniform1f(self.glow_u.kind.as_ref(), 1.0);
             gl.draw_arrays(GL::TRIANGLES, 0, 6);
             draws += 1;
@@ -808,7 +773,7 @@ fn upload_mesh(gl: &GL, builder: &MeshBuilder) -> Result<GpuMesh, JsValue> {
         gl.buffer_data_with_array_buffer_view(GL::ELEMENT_ARRAY_BUFFER, &view, GL::STATIC_DRAW);
     }
 
-    let stride = 40;
+    let stride = 10 * 4;
     gl.enable_vertex_attrib_array(0);
     gl.vertex_attrib_pointer_with_i32(0, 3, GL::FLOAT, false, stride, 0);
     gl.enable_vertex_attrib_array(1);
@@ -819,37 +784,38 @@ fn upload_mesh(gl: &GL, builder: &MeshBuilder) -> Result<GpuMesh, JsValue> {
     gl.vertex_attrib_pointer_with_i32(3, 1, GL::FLOAT, false, stride, 36);
 
     gl.bind_vertex_array(None);
-    let idx_count = builder.indices.len() as i32;
     Ok(GpuMesh {
         vao,
         vbo,
         ebo,
-        index_count: idx_count,
-        tri_count: (idx_count / 3) as u32,
+        index_count: builder.indices.len() as i32,
+        tri_count: (builder.indices.len() / 3) as u32,
     })
 }
 
-fn compile_shader(gl: &GL, shader_type: u32, src: &str) -> Result<WebGlShader, JsValue> {
-    let shader = gl.create_shader(shader_type).ok_or("Failed to create shader")?;
-    gl.shader_source(&shader, src);
-    gl.compile_shader(&shader);
-    if gl.get_shader_parameter(&shader, GL::COMPILE_STATUS).as_bool().unwrap_or(false) {
-        Ok(shader)
+fn compile_shader(gl: &GL, kind: u32, src: &str) -> Result<WebGlShader, String> {
+    let sh = gl.create_shader(kind).ok_or("Failed creating shader")?;
+    gl.shader_source(&sh, src);
+    gl.compile_shader(&sh);
+    if gl.get_shader_parameter(&sh, GL::COMPILE_STATUS).as_bool().unwrap_or(false) {
+        Ok(sh)
     } else {
-        Err(JsValue::from_str(&gl.get_shader_info_log(&shader).unwrap_or_else(|| "Shader compile error".into())))
+        Err(gl.get_shader_info_log(&sh).unwrap_or_else(|| "Shader compile failed".into()))
     }
 }
 
 fn link_program(gl: &GL, vert_src: &str, frag_src: &str) -> Result<WebGlProgram, JsValue> {
-    let vert = compile_shader(gl, GL::VERTEX_SHADER, vert_src)?;
-    let frag = compile_shader(gl, GL::FRAGMENT_SHADER, frag_src)?;
-    let prog = gl.create_program().ok_or("Failed to create program")?;
-    gl.attach_shader(&prog, &vert);
-    gl.attach_shader(&prog, &frag);
+    let vs = compile_shader(gl, GL::VERTEX_SHADER, vert_src).map_err(|e| JsValue::from_str(&e))?;
+    let fs = compile_shader(gl, GL::FRAGMENT_SHADER, frag_src).map_err(|e| JsValue::from_str(&e))?;
+    let prog = gl.create_program().ok_or("Failed creating program")?;
+    gl.attach_shader(&prog, &vs);
+    gl.attach_shader(&prog, &fs);
     gl.link_program(&prog);
+    gl.delete_shader(Some(&vs));
+    gl.delete_shader(Some(&fs));
     if gl.get_program_parameter(&prog, GL::LINK_STATUS).as_bool().unwrap_or(false) {
         Ok(prog)
     } else {
-        Err(JsValue::from_str(&gl.get_program_info_log(&prog).unwrap_or_else(|| "Program link error".into())))
+        Err(JsValue::from_str(&gl.get_program_info_log(&prog).unwrap_or_else(|| "Program link failed".into())))
     }
 }
