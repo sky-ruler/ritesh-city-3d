@@ -5,6 +5,7 @@
 //!   - Photo-matched, 100%-solid D.A.V. Public School, Bistupur campus
 //!   - Bulletproof OBB + Circle collisions (zero pass-through!), 4-wheel slope suspension & camera wall raycast
 
+mod arch;
 mod collision;
 mod focus;
 mod landmarks;
@@ -14,6 +15,7 @@ mod shaders;
 mod terrain;
 mod world;
 
+use std::collections::BTreeMap;
 use std::f32::consts::PI;
 
 use wasm_bindgen::prelude::*;
@@ -24,7 +26,7 @@ use web_sys::{
 };
 
 use collision::Colliders;
-use focus::{RoadPath, ROAD_Y_OFF};
+use focus::{BridgeDeck, RoadPath, ROAD_Y_OFF};
 use math::{Mat4, Vec3};
 use mesh::MeshBuilder;
 use terrain::Terrain;
@@ -44,6 +46,13 @@ impl GpuMesh {
         gl.delete_buffer(Some(&self.vbo));
         gl.delete_buffer(Some(&self.ebo));
     }
+}
+
+struct StreamTile {
+    mesh: GpuMesh,
+    colliders: Colliders,
+    bridge_decks: Vec<BridgeDeck>,
+    traffic_paths: Vec<RoadPath>,
 }
 
 struct WorldUniforms {
@@ -118,6 +127,8 @@ pub struct GameEngine {
     landmark_colliders: Colliders,
     all_colliders: Colliders,
     traffic_paths: Vec<RoadPath>,
+    chunks: BTreeMap<(i16, i16), StreamTile>,
+    active_bridge_decks: Vec<BridgeDeck>,
 
     world: WorldState,
     last_view_proj: Mat4,
@@ -269,6 +280,8 @@ impl GameEngine {
             landmark_colliders,
             all_colliders,
             traffic_paths: Vec::new(),
+            chunks: BTreeMap::new(),
+            active_bridge_decks: Vec::new(),
             world: WorldState::new(),
             last_view_proj: Mat4::identity(),
             last_draw_calls: 0,
@@ -290,7 +303,7 @@ impl GameEngine {
         self.landmarks_mesh = new_l_mesh;
         self.landmark_colliders = lm_col;
         self.rebuild_colliders();
-        self.world.seat_on_terrain(&self.terrain);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
         Ok(())
     }
 
@@ -306,13 +319,14 @@ impl GameEngine {
         self.traffic_paths = scene.traffic_paths;
         self.world.traffic = world::init_road_traffic(&self.traffic_paths);
         self.rebuild_colliders();
-        self.world.seat_on_terrain(&self.terrain);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
         Ok(tris)
     }
 
-    /// Seamlessly swaps the active 1.1km high-detail solid district (0 = DAV Bistupur, 1 = RVS Academy).
+    /// Seamlessly swaps to a single-binary focus district (0 = DAV Bistupur).
     pub fn load_zone(&mut self, zone_id: i32, terrain_bytes: &[u8], focus_bytes: &[u8]) -> Result<u32, JsValue> {
         let zid = if zone_id == 1 { 1 } else { 0 };
+        self.clear_all_chunks();
         let terr = Terrain::from_bytes(terrain_bytes).map_err(|e| JsValue::from_str(&e))?;
         let new_t_mesh = upload_mesh(&self.gl, &terr.build_mesh())?;
         let (lm_mb, lm_col) = landmarks::build_focus_landmarks_for_zone(zid, &terr);
@@ -335,8 +349,35 @@ impl GameEngine {
         self.world.traffic = world::init_road_traffic(&self.traffic_paths);
         self.rebuild_colliders();
         self.world.set_zone(zid);
-        self.world.seat_on_terrain(&self.terrain);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
         Ok(tris)
+    }
+
+    /// Switches to a multi-tile streamed zone (1 = Full Lifelike Mango + Dimna, 80 active tiles).
+    pub fn load_stream_zone(&mut self, zone_id: i32, terrain_bytes: &[u8]) -> Result<(), JsValue> {
+        let zid = if zone_id == 1 { 1 } else { 0 };
+        self.clear_all_chunks();
+        if let Some(old) = self.focus_mesh.take() {
+            old.delete(&self.gl);
+        }
+        let terr = Terrain::from_bytes(terrain_bytes).map_err(|e| JsValue::from_str(&e))?;
+        let new_t_mesh = upload_mesh(&self.gl, &terr.build_mesh())?;
+        let (lm_mb, lm_col) = landmarks::build_focus_landmarks_for_zone(zid, &terr);
+        let new_l_mesh = upload_mesh(&self.gl, &lm_mb)?;
+
+        self.terrain_mesh.delete(&self.gl);
+        self.landmarks_mesh.delete(&self.gl);
+        self.terrain = terr;
+        self.terrain_mesh = new_t_mesh;
+        self.landmarks_mesh = new_l_mesh;
+        self.landmark_colliders = lm_col;
+        self.focus_colliders.clear();
+        self.traffic_paths.clear();
+        self.world.traffic.clear();
+        self.rebuild_colliders();
+        self.world.set_zone(zid);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
+        Ok(())
     }
 
     pub fn active_zone(&self) -> i32 {
@@ -347,23 +388,85 @@ impl GameEngine {
         self.all_colliders.clear();
         self.all_colliders.extend_from(&self.landmark_colliders);
         self.all_colliders.extend_from(&self.focus_colliders);
+        self.active_bridge_decks.clear();
+        for tile in self.chunks.values() {
+            self.all_colliders.extend_from(&tile.colliders);
+            self.active_bridge_decks.extend_from_slice(&tile.bridge_decks);
+        }
     }
 
-    // Legacy no-op shims so existing UI bindings stay 100% safe without errors
     pub fn load_skyline_data(&mut self, _bytes: &[u8]) -> Result<(), JsValue> {
         Ok(())
     }
 
-    pub fn ingest_chunk(&mut self, _tx: i16, _tz: i16, _bytes: &[u8]) -> Result<u32, JsValue> {
-        Ok(0)
+    /// Streams one `JFOC` v2 tile (`www/mango_tiles/t_{tx}_{tz}.bin`) straight into GPU VAO/VBO + solid colliders.
+    pub fn ingest_chunk(&mut self, tx: i16, tz: i16, bytes: &[u8]) -> Result<u32, JsValue> {
+        if let Some(old) = self.chunks.remove(&(tx, tz)) {
+            old.mesh.delete(&self.gl);
+        }
+        let scene = focus::build_focus_scene(bytes, &self.terrain).map_err(|e| JsValue::from_str(&e))?;
+        let mesh = upload_mesh(&self.gl, &scene.mesh)?;
+        let tris = mesh.tri_count;
+        self.chunks.insert(
+            (tx, tz),
+            StreamTile {
+                mesh,
+                colliders: scene.colliders,
+                bridge_decks: scene.bridge_decks,
+                traffic_paths: scene.traffic_paths,
+            },
+        );
+        self.rebuild_colliders();
+        if self.world.traffic.is_empty() && !self.chunks.is_empty() {
+            let mut paths = Vec::new();
+            for t in self.chunks.values() {
+                paths.extend(t.traffic_paths.iter().map(|p| RoadPath {
+                    cls: p.cls,
+                    hw: p.hw,
+                    pts: p.pts.clone(),
+                }));
+            }
+            self.traffic_paths = paths;
+            self.world.traffic = world::init_road_traffic(&self.traffic_paths);
+        }
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
+        Ok(tris)
     }
 
-    pub fn has_chunk(&self, _tx: i16, _tz: i16) -> bool {
-        true
+    pub fn has_chunk(&self, tx: i16, tz: i16) -> bool {
+        self.chunks.contains_key(&(tx, tz))
     }
 
-    pub fn evict_distant_chunks(&mut self, _keep_radius: i16) {}
-    pub fn clear_all_chunks(&mut self) {}
+    pub fn evict_distant_chunks(&mut self, keep_radius: i16) {
+        let cx = ((self.world.car_pos.x - 400.0) / 512.0).floor() as i16;
+        let cz = ((self.world.car_pos.z + 6320.0) / 512.0).floor() as i16;
+        let r = keep_radius.max(1);
+        let to_drop: Vec<(i16, i16)> = self
+            .chunks
+            .keys()
+            .copied()
+            .filter(|&(tx, tz)| (tx - cx).abs() > r || (tz - cz).abs() > r)
+            .collect();
+        if !to_drop.is_empty() {
+            for k in to_drop {
+                if let Some(old) = self.chunks.remove(&k) {
+                    old.mesh.delete(&self.gl);
+                }
+            }
+            self.rebuild_colliders();
+        }
+    }
+
+    pub fn clear_all_chunks(&mut self) {
+        let old: Vec<StreamTile> = self.chunks.values().map(|_| ()).count().eq(&0).then(Vec::new).unwrap_or_else(|| {
+            std::mem::take(&mut self.chunks).into_values().collect()
+        });
+        for t in old {
+            t.mesh.delete(&self.gl);
+        }
+        self.active_bridge_decks.clear();
+        self.rebuild_colliders();
+    }
 
     pub fn collider_count(&self) -> u32 {
         (self.all_colliders.obbs.len() + self.all_colliders.circles.len()) as u32
@@ -422,17 +525,17 @@ impl GameEngine {
 
     pub fn reset_car(&mut self) {
         self.world.reset_car();
-        self.world.seat_on_terrain(&self.terrain);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
     }
 
     pub fn teleport_to_district(&mut self, id: i32) {
         self.world.teleport_to_district(id);
-        self.world.seat_on_terrain(&self.terrain);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
     }
 
     pub fn teleport_to_xz(&mut self, x: f32, z: f32, yaw: f32) {
         self.world.teleport_to_xz(x, z, yaw);
-        self.world.seat_on_terrain(&self.terrain);
+        self.world.seat_on_terrain(&self.terrain, &self.active_bridge_decks);
     }
 
     pub fn set_gps_target(&mut self, x: f32, z: f32) {
@@ -449,7 +552,13 @@ impl GameEngine {
 
     pub fn step_and_render(&mut self, dt: f32) {
         if !self.paused {
-            self.world.step(dt, &self.all_colliders, &self.terrain, &self.traffic_paths);
+            self.world.step(
+                dt,
+                &self.all_colliders,
+                &self.terrain,
+                &self.traffic_paths,
+                &self.active_bridge_decks,
+            );
         }
         self.render();
     }
@@ -600,6 +709,13 @@ impl GameEngine {
             draw_mesh(gl, fm);
             draws += 1;
             tris += fm.tri_count;
+        }
+
+        // Streamed full-detail lifelike Mango + Dimna tiles (houses, temples, mosques, churches, gurudwaras, shops, bridges)
+        for tile in self.chunks.values() {
+            draw_mesh(gl, &tile.mesh);
+            draws += 1;
+            tris += tile.mesh.tri_count;
         }
 
         // Photo-matched solid DAV Public School, Bistupur campus

@@ -5,7 +5,7 @@
 use std::f32::consts::PI;
 
 use crate::collision::{ray_cast_obbs, resolve_circle_circle, resolve_circle_obb, Colliders};
-use crate::focus::{RoadPath, ROAD_Y_OFF};
+use crate::focus::{BridgeDeck, RoadPath, ROAD_Y_OFF};
 use crate::math::{damp, damp_vec3, wrap_angle, Vec3};
 use crate::terrain::Terrain;
 
@@ -120,7 +120,7 @@ pub const DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
 ];
 
 pub const RVS_DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
-    // 0: RVS Academy Dimna Rd Gate (Cyan #22D3EE) — dead-center on road asphalt facing gate arch (local 12.0, 53.8)
+    // 0: RVS Academy Dimna Rd Gate (Cyan #22D3EE)
     DistrictDef {
         id: 0,
         pad_x: 3022.7,
@@ -128,12 +128,12 @@ pub const RVS_DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
         arch_x: 3025.6,
         arch_z: -4337.7,
         arch_yaw: -0.262,
-        spawn_x: 3022.65,
+        spawn_x: 3022.66,
         spawn_z: -4326.93,
         spawn_yaw: -0.262,
         accent: [0.13, 0.83, 0.94],
     },
-    // 1: RVS Academy Courtyard (Warm Copper #D97736) — local (17.0, -27.0) fully on concrete slab facing RAN VIJAY SINGH ACADEMY sign
+    // 1: RVS Academy Courtyard (Warm Copper #D97736)
     DistrictDef {
         id: 1,
         pad_x: 3048.4,
@@ -146,56 +146,56 @@ pub const RVS_DISTRICTS: [DistrictDef; NUM_DISTRICTS] = [
         spawn_yaw: 2.8796,
         accent: [0.85, 0.44, 0.16],
     },
-    // 2: West Mango St (Emerald #10B981)
+    // 2: Mango Bridge over Subarnarekha River (Emerald #10B981)
     DistrictDef {
         id: 2,
-        pad_x: 2836.7,
-        pad_z: -4380.7,
-        arch_x: 2836.7,
-        arch_z: -4380.7,
-        arch_yaw: -0.310,
-        spawn_x: 2836.74,
-        spawn_z: -4380.73,
-        spawn_yaw: -0.3096,
+        pad_x: 894.9,
+        pad_z: -1568.2,
+        arch_x: 860.8,
+        arch_z: -1469.6,
+        arch_yaw: 2.8505,
+        spawn_x: 894.85,
+        spawn_z: -1568.15,
+        spawn_yaw: 2.8505,
         accent: [0.06, 0.73, 0.51],
     },
-    // 3: East Mango St (Silver #CBD5E1)
+    // 3: Mango Chowk / Market (Silver #CBD5E1)
     DistrictDef {
         id: 3,
-        pad_x: 3195.4,
-        pad_z: -4373.9,
-        arch_x: 3195.4,
-        arch_z: -4373.9,
-        arch_yaw: -1.938,
-        spawn_x: 3195.36,
-        spawn_z: -4373.94,
-        spawn_yaw: -1.9379,
+        pad_x: 916.9,
+        pad_z: -2638.7,
+        arch_x: 916.9,
+        arch_z: -2638.7,
+        arch_yaw: 0.3032,
+        spawn_x: 916.89,
+        spawn_z: -2638.69,
+        spawn_yaw: 0.3032,
         accent: [0.76, 0.82, 0.89],
     },
-    // 4: North Siroman Rd (Warm Amber)
+    // 4: Dimna Rd / MGM Hospital & NH-33 (Warm Amber)
     DistrictDef {
         id: 4,
-        pad_x: 3005.9,
-        pad_z: -4457.5,
-        arch_x: 3005.9,
-        arch_z: -4457.5,
-        arch_yaw: -1.802,
-        spawn_x: 3005.89,
-        spawn_z: -4457.47,
-        spawn_yaw: -1.8018,
+        pad_x: 2873.8,
+        pad_z: -3713.6,
+        arch_x: 2873.8,
+        arch_z: -3713.6,
+        arch_yaw: -1.9570,
+        spawn_x: 2873.75,
+        spawn_z: -3713.59,
+        spawn_yaw: -1.9570,
         accent: [0.92, 0.56, 0.26],
     },
-    // 5: Dimna Rd South (Ice Cyan)
+    // 5: Dimna Lake & Dam (Ice Cyan)
     DistrictDef {
         id: 5,
-        pad_x: 3038.9,
-        pad_z: -4121.9,
-        arch_x: 3038.9,
-        arch_z: -4121.9,
-        arch_yaw: 2.237,
-        spawn_x: 3038.91,
-        spawn_z: -4121.88,
-        spawn_yaw: 2.2369,
+        pad_x: 4758.6,
+        pad_z: -5814.7,
+        arch_x: 4758.6,
+        arch_z: -5814.7,
+        arch_yaw: 1.1255,
+        spawn_x: 4758.58,
+        spawn_z: -5814.65,
+        spawn_yaw: 1.1255,
         accent: [0.22, 0.74, 0.97],
     },
 ];
@@ -206,7 +206,7 @@ pub fn zone_districts(zone_id: i32) -> &'static [DistrictDef; NUM_DISTRICTS] {
 
 pub fn zone_bounds(zone_id: i32) -> (f32, f32, f32, f32) {
     if zone_id == 1 {
-        (2489.0, 3561.0, -4918.0, -3846.0)
+        (420.0, 4988.0, -6300.0, -1220.0)
     } else {
         (WORLD_MIN_X, WORLD_MAX_X, WORLD_MIN_Z, WORLD_MAX_Z)
     }
@@ -601,16 +601,28 @@ impl WorldState {
         self.cam_target = self.car_pos.add(fwd.scale(4.5)).add(Vec3::new(0.0, 1.15, 0.0));
     }
 
-    pub fn seat_on_terrain(&mut self, terrain: &Terrain) {
-        let g = self.sample_ground(terrain);
+    pub fn seat_on_terrain(&mut self, terrain: &Terrain, bridges: &[BridgeDeck]) {
+        let g = self.sample_ground(terrain, bridges);
         self.car_pos.y = g.0;
         self.ground_pitch = g.1;
         self.ground_roll = g.2;
     }
 
-    /// 4-wheel exact ground sampling: returns `(center_y, terrain_pitch, terrain_roll)`.
-    /// Car wheel bottom is `y = 0.00` local, road asphalt is `terrain + ROAD_Y_OFF (0.07)`.
-    fn sample_ground(&self, terrain: &Terrain) -> (f32, f32, f32) {
+    #[inline]
+    fn road_or_bridge_h(x: f32, z: f32, terrain: &Terrain, bridges: &[BridgeDeck]) -> f32 {
+        let mut h = terrain.height_at(x, z) + ROAD_Y_OFF - 0.005;
+        for b in bridges {
+            if let Some(by) = b.sample(x, z) {
+                if by - 0.005 > h {
+                    h = by - 0.005;
+                }
+            }
+        }
+        h
+    }
+
+    /// 4-wheel exact ground/bridge sampling: returns `(center_y, pitch, roll)`.
+    fn sample_ground(&self, terrain: &Terrain, bridges: &[BridgeDeck]) -> (f32, f32, f32) {
         let (sy, cy) = self.car_yaw.sin_cos();
         let fwd_x = -sy;
         let fwd_z = -cy;
@@ -622,12 +634,12 @@ impl WorldState {
         let px = self.car_pos.x;
         let pz = self.car_pos.z;
 
-        let h_fl = terrain.height_at(px + fwd_x * half_l - right_x * half_w, pz + fwd_z * half_l - right_z * half_w);
-        let h_fr = terrain.height_at(px + fwd_x * half_l + right_x * half_w, pz + fwd_z * half_l + right_z * half_w);
-        let h_rl = terrain.height_at(px - fwd_x * half_l - right_x * half_w, pz - fwd_z * half_l - right_z * half_w);
-        let h_rr = terrain.height_at(px - fwd_x * half_l + right_x * half_w, pz - fwd_z * half_l + right_z * half_w);
+        let h_fl = Self::road_or_bridge_h(px + fwd_x * half_l - right_x * half_w, pz + fwd_z * half_l - right_z * half_w, terrain, bridges);
+        let h_fr = Self::road_or_bridge_h(px + fwd_x * half_l + right_x * half_w, pz + fwd_z * half_l + right_z * half_w, terrain, bridges);
+        let h_rl = Self::road_or_bridge_h(px - fwd_x * half_l - right_x * half_w, pz - fwd_z * half_l - right_z * half_w, terrain, bridges);
+        let h_rr = Self::road_or_bridge_h(px - fwd_x * half_l + right_x * half_w, pz - fwd_z * half_l + right_z * half_w, terrain, bridges);
 
-        let avg = (h_fl + h_fr + h_rl + h_rr) * 0.25 + ROAD_Y_OFF - 0.005;
+        let avg = (h_fl + h_fr + h_rl + h_rr) * 0.25;
         let front = (h_fl + h_fr) * 0.5;
         let rear = (h_rl + h_rr) * 0.5;
         let left = (h_fl + h_rl) * 0.5;
@@ -640,7 +652,7 @@ impl WorldState {
         (avg, pitch, roll)
     }
 
-    pub fn step(&mut self, raw_dt: f32, colliders: &Colliders, terrain: &Terrain, paths: &[RoadPath]) {
+    pub fn step(&mut self, raw_dt: f32, colliders: &Colliders, terrain: &Terrain, paths: &[RoadPath], bridges: &[BridgeDeck]) {
         let dt = raw_dt.clamp(0.001, 0.05);
         self.time += dt;
         if self.time > 3600.0 {
@@ -846,7 +858,7 @@ impl WorldState {
         }
 
         // Exact 4-wheel ground contact & suspension tilt (ZERO floating!)
-        let (target_y, target_pitch, target_roll) = self.sample_ground(terrain);
+        let (target_y, target_pitch, target_roll) = self.sample_ground(terrain, bridges);
         self.car_pos.y = damp(self.car_pos.y, target_y, 26.0, dt);
         self.ground_pitch = damp(self.ground_pitch, target_pitch, 16.0, dt);
         self.ground_roll = damp(self.ground_roll, target_roll, 16.0, dt);

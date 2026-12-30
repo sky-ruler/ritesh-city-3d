@@ -54,10 +54,10 @@ export class GameEngine {
         return ret >>> 0;
     }
     /**
-     * @param {number} _keep_radius
+     * @param {number} keep_radius
      */
-    evict_distant_chunks(_keep_radius) {
-        wasm.gameengine_evict_distant_chunks(this.__wbg_ptr, _keep_radius);
+    evict_distant_chunks(keep_radius) {
+        wasm.gameengine_evict_distant_chunks(this.__wbg_ptr, keep_radius);
     }
     /**
      * @returns {Float32Array}
@@ -87,12 +87,12 @@ export class GameEngine {
         return v1;
     }
     /**
-     * @param {number} _tx
-     * @param {number} _tz
+     * @param {number} tx
+     * @param {number} tz
      * @returns {boolean}
      */
-    has_chunk(_tx, _tz) {
-        const ret = wasm.gameengine_has_chunk(this.__wbg_ptr, _tx, _tz);
+    has_chunk(tx, tz) {
+        const ret = wasm.gameengine_has_chunk(this.__wbg_ptr, tx, tz);
         return ret !== 0;
     }
     /**
@@ -105,15 +105,16 @@ export class GameEngine {
         return ret;
     }
     /**
-     * @param {number} _tx
-     * @param {number} _tz
-     * @param {Uint8Array | number[]} _bytes
+     * Streams one `JFOC` v2 tile (`www/mango_tiles/t_{tx}_{tz}.bin`) straight into GPU VAO/VBO + solid colliders.
+     * @param {number} tx
+     * @param {number} tz
+     * @param {Uint8Array | number[]} bytes
      * @returns {number}
      */
-    ingest_chunk(_tx, _tz, _bytes) {
-        const val2 = +_tx;
-        const val3 = +_tz;
-        const ptr0 = passArray8ToWasm0(_bytes, wasm.__wbindgen_malloc);
+    ingest_chunk(tx, tz, bytes) {
+        const val2 = +tx;
+        const val3 = +tz;
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.gameengine_ingest_chunk(this.__wbg_ptr, val2, val3, ptr0, len0);
         if (ret[2]) {
@@ -147,6 +148,20 @@ export class GameEngine {
         }
     }
     /**
+     * Switches to a multi-tile streamed zone (1 = Full Lifelike Mango + Dimna, 80 active tiles).
+     * @param {number} zone_id
+     * @param {Uint8Array | number[]} terrain_bytes
+     */
+    load_stream_zone(zone_id, terrain_bytes) {
+        const val2 = +zone_id;
+        const ptr0 = passArray8ToWasm0(terrain_bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameengine_load_stream_zone(this.__wbg_ptr, val2, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * Loads high-resolution 161x161 Bistupur DEM terrain (`www/terrain.bin`, `JTRN` v1)
      * and rebuilds the photo-matched solid DAV Bistupur campus right onto exact elevation.
      * @param {Uint8Array | number[]} bytes
@@ -160,7 +175,7 @@ export class GameEngine {
         }
     }
     /**
-     * Seamlessly swaps the active 1.1km high-detail solid district (0 = DAV Bistupur, 1 = RVS Academy).
+     * Seamlessly swaps to a single-binary focus district (0 = DAV Bistupur).
      * @param {number} zone_id
      * @param {Uint8Array | number[]} terrain_bytes
      * @param {Uint8Array | number[]} focus_bytes

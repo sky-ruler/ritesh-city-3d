@@ -1,4 +1,4 @@
-import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=22';
+import init, { GameEngine } from '/pkg/portfolio_wasm.js?v=23';
 import {
   SITE,
   PROJECTS,
@@ -21,10 +21,10 @@ const ZONE_DISTRICTS_META = {
   1: [
     { id: 0, label: PROJECTS[0].zoneTitle, area: 'RVS Gate', title: PROJECTS[0].title, kicker: `RVS Academy · Dimna Rd`, accent: PROJECTS[0].accent, px: 3022.7, pz: -4326.9, kind: 'project', slug: PROJECTS[0].slug },
     { id: 1, label: PROJECTS[1].zoneTitle, area: 'RVS Courtyard', title: PROJECTS[1].title, kicker: `Ran Vijay Singh Academy`, accent: PROJECTS[1].accent, px: 3048.4, pz: -4403.7, kind: 'project', slug: PROJECTS[1].slug },
-    { id: 2, label: PROJECTS[2].zoneTitle, area: 'West Mango', title: PROJECTS[2].title, kicker: `Mango · ${PROJECTS[2].category}`, accent: PROJECTS[2].accent, px: 2836.7, pz: -4380.7, kind: 'project', slug: PROJECTS[2].slug },
-    { id: 3, label: PROJECTS[3].zoneTitle, area: 'East Mango', title: PROJECTS[3].title, kicker: `Mango · ${PROJECTS[3].category}`, accent: PROJECTS[3].accent, px: 3195.4, pz: -4373.9, kind: 'project', slug: PROJECTS[3].slug },
-    { id: 4, label: 'About Ritesh', area: 'Siroman Nagar', title: 'About & Stack', kicker: 'Siroman Nagar · Mango', accent: '#ec8f52', px: 3005.9, pz: -4457.5, kind: 'about' },
-    { id: 5, label: 'Contact Beacon', area: 'Dimna Rd South', title: 'Contact & Links', kicker: 'Dimna Road · Mango', accent: '#38bdf8', px: 3038.9, pz: -4121.9, kind: 'contact' },
+    { id: 2, label: PROJECTS[2].zoneTitle, area: 'Mango Bridge', title: PROJECTS[2].title, kicker: `Subarnarekha Twin Bridge`, accent: PROJECTS[2].accent, px: 894.9, pz: -1568.2, kind: 'project', slug: PROJECTS[2].slug },
+    { id: 3, label: PROJECTS[3].zoneTitle, area: 'Mango Chowk', title: PROJECTS[3].title, kicker: `Mango Market · Temples & Shops`, accent: PROJECTS[3].accent, px: 916.9, pz: -2638.7, kind: 'project', slug: PROJECTS[3].slug },
+    { id: 4, label: 'About Ritesh', area: 'Dimna Rd / MGM', title: 'About & Stack', kicker: 'MGM Hospital · NH-33', accent: '#ec8f52', px: 2873.8, pz: -3713.6, kind: 'about' },
+    { id: 5, label: 'Contact Beacon', area: 'Dimna Lake', title: 'Contact & Links', kicker: 'Dimna Lake & Dam', accent: '#38bdf8', px: 4758.6, pz: -5814.7, kind: 'contact' },
   ],
 };
 
@@ -368,8 +368,13 @@ function driveToDistrict(id) {
     document.activeElement.blur();
   }
   enterDriveMode();
-  if (engine) engine.teleport_to_district(id);
   const d = DISTRICT_META[id];
+  if (currentZoneId === 1 && d && mangoManifest) {
+    const sp = (mangoManifest.spawns || []).find((s) => s.id === id);
+    switchZone(1, d.px, d.pz, sp ? sp.yaw : null);
+    return;
+  }
+  if (engine) engine.teleport_to_district(id);
   if (d) {
     pumpChunkStream(d.px, d.pz, 9);
     showToast(`Arriving at ${d.area} · ${d.title}`);
@@ -1107,19 +1112,62 @@ function updateZonePillUI() {
   if (btnZoneRvs) btnZoneRvs.classList.toggle('active', currentZoneId === 1);
 }
 
+let mangoManifest = null;
+const mangoValidTiles = new Set();
+
 async function fetchZoneAssets(zoneId) {
   if (zoneCache.has(zoneId)) return zoneCache.get(zoneId);
-  const files = zoneId === 1
-    ? ['/terrain_rvs.bin?v=22', '/focus_rvs.bin?v=22', '/radar_rvs.json?v=22']
-    : ['/terrain.bin?v=22', '/focus.bin?v=22', '/radar_dav.json?v=22'];
-  showToast(`Loading ${zoneId === 1 ? 'RVS Academy (Dimna Rd)' : 'DAV Bistupur'}…`);
-  const [tr, fr, rr] = await Promise.all(files.map((u) => fetch(u)));
-  if (!tr.ok || !fr.ok || !rr.ok) throw new Error('Zone asset fetch failed');
+  if (zoneId === 1) {
+    showToast('Loading full Mango & Dimna rebuild…');
+    const [tr, mr, rr] = await Promise.all([
+      fetch('/terrain_mango.bin?v=23'),
+      fetch('/mango_tiles/manifest.json?v=23'),
+      fetch('/radar_mango.json?v=23'),
+    ]);
+    if (!tr.ok || !mr.ok || !rr.ok) throw new Error('Mango+Dimna asset fetch failed');
+    const [tb, mj, rj] = await Promise.all([tr.arrayBuffer(), mr.json(), rr.json()]);
+    mangoManifest = mj;
+    mangoValidTiles.clear();
+    for (const [tx, tz] of mj.tiles || []) mangoValidTiles.add(`${tx},${tz}`);
+    const pack = { stream: true, terr: new Uint8Array(tb), manifest: mj, radar: rj };
+    zoneCache.set(1, pack);
+    zoneRadars.set(1, rj);
+    return pack;
+  }
+  showToast('Loading DAV Bistupur…');
+  const [tr, fr, rr] = await Promise.all([
+    fetch('/terrain.bin?v=23'),
+    fetch('/focus.bin?v=23'),
+    fetch('/radar_dav.json?v=23'),
+  ]);
+  if (!tr.ok || !fr.ok || !rr.ok) throw new Error('DAV Bistupur asset fetch failed');
   const [tb, fb, rj] = await Promise.all([tr.arrayBuffer(), fr.arrayBuffer(), rr.json()]);
-  const pack = { terr: new Uint8Array(tb), focus: new Uint8Array(fb), radar: rj };
-  zoneCache.set(zoneId, pack);
-  zoneRadars.set(zoneId, rj);
+  const pack = { stream: false, terr: new Uint8Array(tb), focus: new Uint8Array(fb), radar: rj };
+  zoneCache.set(0, pack);
+  zoneRadars.set(0, rj);
   return pack;
+}
+
+async function fetchAndIngestMangoTile(tx, tz) {
+  const key = `${tx},${tz}`;
+  if (!engine || currentZoneId !== 1) return;
+  if (engine.has_chunk(tx, tz) || !mangoValidTiles.has(key)) return;
+  let bytes = chunkCache.get(key);
+  if (!bytes) {
+    if (inflightChunks.has(key)) return;
+    inflightChunks.add(key);
+    try {
+      const resp = await fetch(`/mango_tiles/t_${tx}_${tz}.bin?v=23`);
+      if (!resp.ok) return;
+      bytes = new Uint8Array(await resp.arrayBuffer());
+      chunkCache.set(key, bytes);
+    } finally {
+      inflightChunks.delete(key);
+    }
+  }
+  if (engine && currentZoneId === 1 && !engine.has_chunk(tx, tz)) {
+    engine.ingest_chunk(tx, tz, bytes);
+  }
 }
 
 async function switchZone(zoneId, targetX = null, targetZ = null, targetYaw = null) {
@@ -1131,18 +1179,40 @@ async function switchZone(zoneId, targetX = null, targetZ = null, targetYaw = nu
       currentZoneId = zid;
       DISTRICT_META = ZONE_DISTRICTS_META[zid].map((d) => ({ ...d }));
       radarData = pack.radar;
-      engine.load_zone(zid, pack.terr, pack.focus);
+      if (pack.stream) {
+        engine.load_stream_zone(1, pack.terr);
+      } else {
+        engine.load_zone(0, pack.terr, pack.focus);
+      }
       updateZonePillUI();
       populateMapSidebar();
     }
     if (mapModal && mapModal.open) mapModal.close();
     enterDriveMode();
+    const sx = targetX !== null ? targetX : (zid === 1 ? 3022.66 : -2693.24);
+    const sz = targetZ !== null ? targetZ : (zid === 1 ? -4326.93 : 751.58);
+    const sy = targetYaw !== null ? targetYaw : (zid === 1 ? -0.262 : 3.3066);
     if (targetX !== null && targetZ !== null) {
-      engine.teleport_to_xz(targetX, targetZ, targetYaw ?? (zid === 1 ? -0.262 : 3.307));
-    } else if (zid === currentZoneId) {
+      engine.teleport_to_xz(sx, sz, sy);
+    } else {
       engine.teleport_to_district(0);
     }
-    const zname = zid === 1 ? 'RVS Academy · Dimna Rd, Mango' : 'DAV Bistupur · Contractors Area';
+    if (zid === 1 && mangoManifest) {
+      const [minX, , minZ] = mangoManifest.bounds;
+      const ts = mangoManifest.tileSize;
+      const cx = Math.floor((sx - minX) / ts);
+      const cz = Math.floor((sz - minZ) / ts);
+      const jobs = [];
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          jobs.push(fetchAndIngestMangoTile(cx + dx, cz + dz));
+        }
+      }
+      await Promise.all(jobs);
+      engine.evict_distant_chunks(2);
+      engine.teleport_to_xz(sx, sz, sy);
+    }
+    const zname = zid === 1 ? 'Mango & Dimna · 21,305 rebuilt buildings' : 'DAV Bistupur · Contractors Area';
     showToast(`Now driving: ${zname}`);
     scheduleMapRender();
   } catch (err) {
@@ -1170,15 +1240,15 @@ function showPlaceInfo(place) {
   const dist = Math.hypot(place.x - lastCarX, place.z - lastCarZ);
   const insideZone = place.zone !== undefined ? place.zone : getZoneForCoords(place.x, place.z)?.id ?? null;
 
-  mapInfoBadge.textContent = insideZone !== null ? `PLAYABLE · ${insideZone === 1 ? 'RVS ZONE' : 'DAV ZONE'}` : (place.cat || 'PLACE').toUpperCase();
+  mapInfoBadge.textContent = insideZone !== null ? `PLAYABLE · ${insideZone === 1 ? 'MANGO & DIMNA' : 'DAV ZONE'}` : (place.cat || 'PLACE').toUpperCase();
   mapInfoBadge.style.color = place.accent || (insideZone === 1 ? '#fdba74' : '#67e8f9');
   mapInfoTitle.textContent = place.name;
-  mapInfoDesc.textContent = place.desc || (insideZone !== null ? 'Inside a 100%-solid 1.1 km playable district — click Drive Here to jump straight onto this spot.' : 'Reference landmark on the full Jamshedpur map. Set a GPS marker or click a playable school zone to drive.');
+  mapInfoDesc.textContent = place.desc || (insideZone !== null ? 'Inside a 100%-solid playable district — click Drive Here to jump straight onto this street.' : 'Reference landmark on the full Jamshedpur map. Set a GPS marker or click DAV Bistupur / Mango & Dimna to drive.');
   mapInfoMeta.textContent = `${lat.toFixed(5)}°N, ${lon.toFixed(5)}°E · ${fmtDist(dist)} from car`;
 
   if (insideZone !== null) {
     mapInfoDrive.hidden = false;
-    mapInfoDrive.textContent = insideZone !== currentZoneId ? `Load ${insideZone === 1 ? 'RVS' : 'DAV'} & Drive` : 'Drive Here';
+    mapInfoDrive.textContent = insideZone !== currentZoneId ? `Load ${insideZone === 1 ? 'Mango & Dimna' : 'DAV'} & Drive` : 'Drive Here';
   } else {
     mapInfoDrive.hidden = true;
   }
@@ -1286,7 +1356,28 @@ function populateMapSidebar() {
   }
 }
 
-function pumpChunkStream() {}
+function pumpChunkStream(carX, carZ, maxLoad = 4) {
+  if (!engine || currentZoneId !== 1 || !mangoManifest) return;
+  const [minX, , minZ] = mangoManifest.bounds;
+  const ts = mangoManifest.tileSize;
+  const cx = Math.floor((carX - minX) / ts);
+  const cz = Math.floor((carZ - minZ) / ts);
+  const candidates = [];
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = cx + dx;
+      const tz = cz + dz;
+      const k = `${tx},${tz}`;
+      if (!mangoValidTiles.has(k) || engine.has_chunk(tx, tz) || inflightChunks.has(k)) continue;
+      candidates.push([dx * dx + dz * dz, tx, tz]);
+    }
+  }
+  candidates.sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < Math.min(maxLoad, candidates.length); i++) {
+    fetchAndIngestMangoTile(candidates[i][1], candidates[i][2]);
+  }
+  engine.evict_distant_chunks(2);
+}
 
 function updateScaleBar() {
   if (!mapScaleLine || !mapScaleLabel || !fullMap) return;
@@ -2104,11 +2195,11 @@ async function boot() {
     bootFill.style.width = '24%';
     bootLabel.textContent = 'Loading WebAssembly & Bistupur terrain';
     const [, terrRes, focusRes, radarRes, cityRes] = await Promise.all([
-      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=22' }),
-      fetch('/terrain.bin?v=22'),
-      fetch('/focus.bin?v=22'),
-      fetch('/radar_dav.json?v=22'),
-      fetch('/city_map.json?v=22'),
+      init({ module_or_path: '/pkg/portfolio_wasm_bg.wasm?v=23' }),
+      fetch('/terrain.bin?v=23'),
+      fetch('/focus.bin?v=23'),
+      fetch('/radar_dav.json?v=23'),
+      fetch('/city_map.json?v=23'),
     ]);
     if (!terrRes.ok) throw new Error(`terrain.bin HTTP ${terrRes.status}`);
     if (!focusRes.ok) throw new Error(`focus.bin HTTP ${focusRes.status}`);
@@ -2125,13 +2216,13 @@ async function boot() {
     ]);
     const terrU8 = new Uint8Array(terrBuf);
     const focusU8 = new Uint8Array(focusBuf);
-    zoneCache.set(0, { terr: terrU8, focus: focusU8, radar: parsedRadar });
+    zoneCache.set(0, { stream: false, terr: terrU8, focus: focusU8, radar: parsedRadar });
     radarData = parsedRadar;
     initRadarStructures(radarData);
     initCityMapStructures(parsedCity);
 
-    // Silently prefetch RVS building footprints (41 KiB) so zoomed map shows both schools instantly
-    fetch('/radar_rvs.json?v=22')
+    // Silently prefetch Mango+Dimna building footprints so zoomed map shows both zones instantly
+    fetch('/radar_mango.json?v=23')
       .then((r) => (r.ok ? r.json() : null))
       .then((rj) => {
         if (rj && !zoneRadars.has(1)) {

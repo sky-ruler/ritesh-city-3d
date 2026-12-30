@@ -313,7 +313,7 @@ void main() {
             float v = v_world_pos.y;
             float fx = fract(u * 0.42);
             float fy = fract((v - 0.6) * 0.36);
-            float win_mask = step(0.24, fx) * step(fx, 0.76) * step(0.28, fy) * step(fy, 0.78) * step(1.4, v);
+            float win_mask = step(0.24, fx) * step(fx, 0.76) * step(0.28, fy) * step(fy, 0.78);
             float mull = (1.0 - step(0.035, abs(fx - 0.50))) + (1.0 - step(0.04, abs(fy - 0.53)));
             mull = clamp(mull, 0.0, 1.0) * win_mask;
             vec2 cell = vec2(floor(u * 0.42), floor((v - 0.6) * 0.36));

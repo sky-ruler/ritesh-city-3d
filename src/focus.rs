@@ -11,12 +11,48 @@
 
 use std::f32::consts::PI;
 
+use crate::arch::{add_bridge_span, add_building_detailed, add_infra_prop, add_median_strip, add_utility_pole};
 use crate::collision::{Circle, Colliders, Obb};
 use crate::math::Vec3;
 use crate::mesh::MeshBuilder;
 use crate::terrain::Terrain;
 
 pub const ROAD_Y_OFF: f32 = 0.07;
+
+#[derive(Clone, Copy)]
+pub struct BridgeDeck {
+    pub ax: f32,
+    pub az: f32,
+    pub ay: f32,
+    pub bx: f32,
+    pub bz: f32,
+    pub by: f32,
+    pub hw: f32,
+}
+
+impl BridgeDeck {
+    #[inline]
+    pub fn sample(&self, x: f32, z: f32) -> Option<f32> {
+        let dx = self.bx - self.ax;
+        let dz = self.bz - self.az;
+        let l2 = dx * dx + dz * dz;
+        if l2 < 1e-4 {
+            return None;
+        }
+        let t = ((x - self.ax) * dx + (z - self.az) * dz) / l2;
+        if t < -0.05 || t > 1.05 {
+            return None;
+        }
+        let tc = t.clamp(0.0, 1.0);
+        let px = self.ax + dx * tc;
+        let pz = self.az + dz * tc;
+        if (x - px).hypot(z - pz) <= self.hw + 0.6 {
+            Some(self.ay + (self.by - self.ay) * tc)
+        } else {
+            None
+        }
+    }
+}
 
 pub struct RoadPath {
     pub cls: u8,
@@ -28,6 +64,7 @@ pub struct FocusScene {
     pub mesh: MeshBuilder,
     pub colliders: Colliders,
     pub traffic_paths: Vec<RoadPath>,
+    pub bridge_decks: Vec<BridgeDeck>,
 }
 
 pub fn build_focus_scene(raw: &[u8], terrain: &Terrain) -> Result<FocusScene, String> {
@@ -35,6 +72,9 @@ pub fn build_focus_scene(raw: &[u8], terrain: &Terrain) -> Result<FocusScene, St
         return Err("Invalid JFOC magic".into());
     }
     let ver = read_u16(raw, 4);
+    if ver == 2 {
+        return build_focus_scene_v2(raw, terrain);
+    }
     if ver != 1 {
         return Err(format!("Unsupported JFOC version: {ver}"));
     }
@@ -500,6 +540,7 @@ pub fn build_focus_scene(raw: &[u8], terrain: &Terrain) -> Result<FocusScene, St
         mesh: m,
         colliders,
         traffic_paths,
+        bridge_decks: Vec::new(),
     })
 }
 
@@ -661,4 +702,451 @@ fn read_u32(b: &[u8], off: usize) -> u32 {
 #[inline]
 fn read_f32(b: &[u8], off: usize) -> f32 {
     f32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
+}
+
+/// Lifelike `JFOC` v2 tile builder for ALL of Mango & Dimna (512 m x 512 m tiles).
+fn build_focus_scene_v2(raw: &[u8], terrain: &Terrain) -> Result<FocusScene, String> {
+    if raw.len() < 60 {
+        return Err("JFOC v2 header too short".into());
+    }
+    let road_count = read_u32(raw, 24) as usize;
+    let junc_count = read_u32(raw, 28) as usize;
+    let bldg_count = read_u32(raw, 32) as usize;
+    let grass_count = read_u32(raw, 36) as usize;
+    let water_count = read_u32(raw, 40) as usize;
+    let tree_count = read_u32(raw, 44) as usize;
+    let lamp_count = read_u32(raw, 48) as usize;
+    let pole_count = read_u32(raw, 52) as usize;
+    let infra_count = read_u32(raw, 56) as usize;
+
+    let mut p = 60usize;
+    let mut m = MeshBuilder::new();
+    let mut colliders = Colliders::new();
+    let mut traffic_paths = Vec::new();
+    let mut bridge_decks = Vec::new();
+    let hfn = |x: f32, z: f32| terrain.height_at(x, z);
+
+    let dash_amber = [0.95, 0.72, 0.22];
+    let dash_white = [0.88, 0.89, 0.90];
+    let edge_white = [0.86, 0.87, 0.88];
+    let walk_col = [0.50, 0.48, 0.44];
+    let curb_face_col = [0.36, 0.35, 0.32];
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(64);
+
+    // 1. Real OSM Roads + Elevated Concrete Box-Girder Bridges + Black/Yellow Medians
+    for _ in 0..road_count {
+        if p + 8 > raw.len() {
+            break;
+        }
+        let cls = raw[p];
+        let flags = raw[p + 1];
+        let is_bridge = (flags & 1) != 0;
+        let has_median = (flags & 2) != 0;
+        let hw = read_f32(raw, p + 2);
+        let n = read_u16(raw, p + 6) as usize;
+        p += 8;
+        if p + n * 8 > raw.len() {
+            break;
+        }
+        pts.clear();
+        for _ in 0..n {
+            let x = read_f32(raw, p);
+            let z = read_f32(raw, p + 4);
+            p += 8;
+            pts.push((x, z));
+        }
+
+        if is_bridge && pts.len() >= 2 {
+            add_bridge_span(&mut m, &mut colliders, &pts, hw, cls, &hfn);
+            // Record exact flush bridge deck height segments so cars drive smoothly across the deck!
+            let y_start = hfn(pts[0].0, pts[0].1) + ROAD_Y_OFF;
+            let y_end = hfn(pts[pts.len() - 1].0, pts[pts.len() - 1].1) + ROAD_Y_OFF;
+            let mut total_len = 0.0_f32;
+            let mut cum = Vec::with_capacity(pts.len());
+            cum.push(0.0_f32);
+            for i in 0..pts.len() - 1 {
+                total_len += (pts[i + 1].0 - pts[i].0).hypot(pts[i + 1].1 - pts[i].1);
+                cum.push(total_len);
+            }
+            if total_len >= 1.5 {
+                let crown_lift = if total_len > 60.0 { 3.6 } else { 1.4 };
+                let deck_y = |t: f32| y_start + (y_end - y_start) * t + (t * PI).sin() * crown_lift;
+                for i in 0..pts.len() - 1 {
+                    bridge_decks.push(BridgeDeck {
+                        ax: pts[i].0,
+                        az: pts[i].1,
+                        ay: deck_y(cum[i] / total_len),
+                        bx: pts[i + 1].0,
+                        bz: pts[i + 1].1,
+                        by: deck_y(cum[i + 1] / total_len),
+                        hw,
+                    });
+                }
+            }
+            continue;
+        }
+
+        let (asph_y, sw_w, asph_col, dash, emit_mode) = match cls {
+            0 => (ROAD_Y_OFF + 0.012, 1.85, [0.055, 0.060, 0.068], Some(dash_amber), -2.0),
+            1 => (ROAD_Y_OFF + 0.008, 1.65, [0.060, 0.065, 0.074], Some(dash_amber), -2.0),
+            2 => (ROAD_Y_OFF + 0.005, 1.40, [0.066, 0.071, 0.080], Some(dash_amber), -2.0),
+            3 => (ROAD_Y_OFF,        1.15, [0.074, 0.078, 0.086], Some(dash_white), -2.0),
+            4 => (ROAD_Y_OFF - 0.006, 0.75, [0.088, 0.092, 0.100], None,             -2.0),
+            _ => (0.065,              0.0,  [0.52,  0.50,  0.46],  None,             -5.0),
+        };
+
+        let mut acc_dist = 0.0_f32;
+        for i in 0..pts.len().saturating_sub(1) {
+            let (ax, az) = pts[i];
+            let (bx, bz) = pts[i + 1];
+            let dx = bx - ax;
+            let dz = bz - az;
+            let len = (dx * dx + dz * dz).sqrt();
+            if len < 0.15 {
+                continue;
+            }
+            let nx = -dz / len;
+            let nz = dx / len;
+            let ya = hfn(ax, az) + asph_y;
+            let yb = hfn(bx, bz) + asph_y;
+
+            m.push_flat_quad_y(
+                (ax + nx * hw, ya, az + nz * hw),
+                (ax - nx * hw, ya, az - nz * hw),
+                (bx - nx * hw, yb, bz - nz * hw),
+                (bx + nx * hw, yb, bz + nz * hw),
+                asph_col,
+                emit_mode,
+            );
+            if cls <= 4 {
+                let ux = dx / len;
+                let uz = dz / len;
+                let pax = ax - ux * 0.14;
+                let paz = az - uz * 0.14;
+                let pbx = bx + ux * 0.14;
+                let pbz = bz + uz * 0.14;
+                let pya = hfn(pax, paz) + asph_y - 0.002;
+                let pyb = hfn(pbx, pbz) + asph_y - 0.002;
+                m.push_flat_quad_y(
+                    (pax + nx * hw, pya, paz + nz * hw),
+                    (pax - nx * hw, pya, paz - nz * hw),
+                    (pbx - nx * hw, pyb, pbz - nz * hw),
+                    (pbx + nx * hw, pyb, pbz + nz * hw),
+                    asph_col,
+                    emit_mode,
+                );
+            }
+
+            if has_median && cls <= 1 {
+                add_median_strip(&mut m, ax, ya, az, bx, yb, bz, i);
+            }
+
+            // Raised concrete sidewalks (skip curb at RVS gate opening!)
+            if sw_w > 0.2 && cls <= 3 {
+                let cur_h = 0.12;
+                let cw = hw + sw_w;
+                let ya_sw = ya + cur_h;
+                let yb_sw = yb + cur_h;
+                let ya_bt = ya - 0.26;
+                let yb_bt = yb - 0.26;
+                for side in [-1.0_f32, 1.0_f32] {
+                    let smx = (ax + bx) * 0.5 + nx * (hw + sw_w * 0.5) * side;
+                    let smz = (az + bz) * 0.5 + nz * (hw + sw_w * 0.5) * side;
+                    let rlx_g = (smx - 3025.0) * (-0.262_f32).cos() - (smz + 4382.0) * (-0.262_f32).sin();
+                    let rlz_g = (smx - 3025.0) * (-0.262_f32).sin() + (smz + 4382.0) * (-0.262_f32).cos();
+                    if (rlx_g - 12.0).abs() < 8.6 && rlz_g > 42.0 && rlz_g < 58.0 {
+                        continue;
+                    }
+                    let s_in_a = (ax + nx * hw * side, ya_sw, az + nz * hw * side);
+                    let s_in_b = (bx + nx * hw * side, yb_sw, bz + nz * hw * side);
+                    let s_out_a = (ax + nx * cw * side, ya_sw, az + nz * cw * side);
+                    let s_out_b = (bx + nx * cw * side, yb_sw, bz + nz * cw * side);
+                    let c_bot_a = (ax + nx * hw * side, ya_bt, az + nz * hw * side);
+                    let c_bot_b = (bx + nx * hw * side, yb_bt, bz + nz * hw * side);
+                    if side > 0.0 {
+                        m.push_flat_quad_y(s_out_a, s_in_a, s_in_b, s_out_b, walk_col, -5.0);
+                        m.push_quad(
+                            Vec3::new(c_bot_a.0, c_bot_a.1, c_bot_a.2),
+                            Vec3::new(c_bot_b.0, c_bot_b.1, c_bot_b.2),
+                            Vec3::new(s_in_b.0, s_in_b.1, s_in_b.2),
+                            Vec3::new(s_in_a.0, s_in_a.1, s_in_a.2),
+                            curb_face_col,
+                            0.0,
+                        );
+                    } else {
+                        m.push_flat_quad_y(s_in_a, s_out_a, s_out_b, s_in_b, walk_col, -5.0);
+                        m.push_quad(
+                            Vec3::new(c_bot_b.0, c_bot_b.1, c_bot_b.2),
+                            Vec3::new(c_bot_a.0, c_bot_a.1, c_bot_a.2),
+                            Vec3::new(s_in_a.0, s_in_a.1, s_in_a.2),
+                            Vec3::new(s_in_b.0, s_in_b.1, s_in_b.2),
+                            curb_face_col,
+                            0.0,
+                        );
+                    }
+                }
+            }
+
+            if cls <= 3 {
+                let eo = hw - 0.26;
+                for side in [-1.0_f32, 1.0_f32] {
+                    let e0 = eo * side - 0.065;
+                    let e1 = eo * side + 0.065;
+                    m.push_flat_quad_y(
+                        (ax + nx * e1, ya + 0.024, az + nz * e1),
+                        (ax + nx * e0, ya + 0.024, az + nz * e0),
+                        (bx + nx * e0, yb + 0.024, bz + nz * e0),
+                        (bx + nx * e1, yb + 0.024, bz + nz * e1),
+                        edge_white,
+                        0.08,
+                    );
+                }
+            }
+            if !has_median {
+                if let Some(dc) = dash {
+                    let period = 6.5_f32;
+                    let dash_len = 2.8_f32;
+                    let mut t = 0.0_f32;
+                    let mut guard = 0u32;
+                    while t < len && guard < 48 {
+                        guard += 1;
+                        let phase = (acc_dist + t).rem_euclid(period);
+                        if phase < dash_len {
+                            let rem = dash_len - phase;
+                            let s0 = t / len;
+                            let s1 = (t + rem).min(len) / len;
+                            if (s1 - s0) * len > 0.25 {
+                                let p0x = ax + dx * s0;
+                                let p0z = az + dz * s0;
+                                let p1x = ax + dx * s1;
+                                let p1z = az + dz * s1;
+                                let y0 = ya + (yb - ya) * s0 + 0.026;
+                                let y1 = ya + (yb - ya) * s1 + 0.026;
+                                m.push_flat_quad_y(
+                                    (p0x + nx * 0.11, y0, p0z + nz * 0.11),
+                                    (p0x - nx * 0.11, y0, p0z - nz * 0.11),
+                                    (p1x - nx * 0.11, y1, p1z - nz * 0.11),
+                                    (p1x + nx * 0.11, y1, p1z + nz * 0.11),
+                                    dc,
+                                    0.12,
+                                );
+                            }
+                            t += rem.max(0.25);
+                        } else {
+                            t += (period - phase).max(0.25);
+                        }
+                    }
+                }
+            }
+            acc_dist += len;
+        }
+        if cls <= 3 && pts.len() >= 3 {
+            traffic_paths.push(RoadPath { cls, hw, pts: pts.clone() });
+        }
+    }
+
+    // 2. Round asphalt junction pads
+    for _ in 0..junc_count {
+        if p + 14 > raw.len() {
+            break;
+        }
+        let jx = read_f32(raw, p);
+        let jz = read_f32(raw, p + 4);
+        let hw = read_f32(raw, p + 8);
+        let cls = raw[p + 12];
+        let is_cross = raw[p + 13] != 0;
+        p += 14;
+        let jy = hfn(jx, jz) + ROAD_Y_OFF + match cls {
+            0 => 0.015,
+            1 => 0.011,
+            2 => 0.008,
+            3 => 0.004,
+            _ => -0.003,
+        };
+        let jcol = match cls {
+            0 => [0.055, 0.060, 0.068],
+            1 => [0.060, 0.065, 0.074],
+            2 => [0.066, 0.071, 0.080],
+            3 => [0.074, 0.078, 0.086],
+            _ => [0.088, 0.092, 0.100],
+        };
+        let rad = hw + 0.35;
+        let segs = 10usize;
+        let center_idx = m.push_vert(Vec3::new(jx, jy, jz), Vec3::new(0.0, 1.0, 0.0), jcol, -2.0);
+        let mut ring = Vec::with_capacity(segs);
+        for s in 0..segs {
+            let a = (s as f32 / segs as f32) * 2.0 * PI;
+            ring.push(m.push_vert(Vec3::new(jx + a.cos() * rad, jy, jz + a.sin() * rad), Vec3::new(0.0, 1.0, 0.0), jcol, -2.0));
+        }
+        for s in 0..segs {
+            m.indices.extend_from_slice(&[center_idx, ring[(s + 1) % segs], ring[s]]);
+        }
+        if is_cross {
+            for k in -2..=2 {
+                let off = k as f32 * 0.9;
+                m.push_flat_quad_y(
+                    (jx + off - 0.18, jy + 0.022, jz - hw * 0.65),
+                    (jx + off + 0.18, jy + 0.022, jz - hw * 0.65),
+                    (jx + off + 0.18, jy + 0.022, jz - hw * 0.65 + 1.5),
+                    (jx + off - 0.18, jy + 0.022, jz - hw * 0.65 + 1.5),
+                    edge_white,
+                    0.06,
+                );
+            }
+        }
+    }
+
+    // 3. ALL Classified Lifelike Buildings (houses, shops, banks, schools, hospitals, mandirs, masjids, churches, gurudwaras!)
+    for _ in 0..bldg_count {
+        if p + 34 > raw.len() {
+            break;
+        }
+        let h_m = read_f32(raw, p);
+        let style = raw[p + 4];
+        let roof = raw[p + 5];
+        let flags = raw[p + 6];
+        let cseed = raw[p + 7];
+        let n = read_u16(raw, p + 8) as usize;
+        let obb = Obb {
+            cx: read_f32(raw, p + 10),
+            cz: read_f32(raw, p + 14),
+            cos_y: read_f32(raw, p + 18),
+            sin_y: read_f32(raw, p + 22),
+            hx: read_f32(raw, p + 26).max(0.6),
+            hz: read_f32(raw, p + 30).max(0.6),
+        };
+        p += 34;
+        if p + n * 8 > raw.len() {
+            break;
+        }
+        pts.clear();
+        let mut min_y = f32::MAX;
+        for _ in 0..n {
+            let x = read_f32(raw, p);
+            let z = read_f32(raw, p + 4);
+            p += 8;
+            let hy = hfn(x, z);
+            if hy < min_y {
+                min_y = hy;
+            }
+            pts.push((x, z));
+        }
+        if pts.len() < 3 {
+            continue;
+        }
+        add_building_detailed(&mut m, &pts, min_y - 0.15, h_m, style, roof, flags, cseed, &obb);
+        colliders.obbs.push(obb);
+    }
+
+    // 4. Grass / Forest / Park polygons
+    for _ in 0..grass_count {
+        if p + 4 > raw.len() {
+            break;
+        }
+        let kind = raw[p];
+        let n = read_u16(raw, p + 2) as usize;
+        p += 4;
+        if p + n * 8 > raw.len() {
+            break;
+        }
+        pts.clear();
+        for _ in 0..n {
+            pts.push((read_f32(raw, p), read_f32(raw, p + 4)));
+            p += 8;
+        }
+        if pts.len() >= 3 {
+            let col = if kind == 1 { [0.044, 0.148, 0.042] } else { [0.078, 0.228, 0.062] };
+            add_terrain_poly(&mut m, &pts, 0.032, col, -6.0, &hfn);
+        }
+    }
+
+    // 5. Water Polygons (Subarnarekha River, Dimna Lake, ponds!)
+    for _ in 0..water_count {
+        if p + 4 > raw.len() {
+            break;
+        }
+        let kind = raw[p];
+        let n = read_u16(raw, p + 2) as usize;
+        p += 4;
+        if p + n * 8 > raw.len() {
+            break;
+        }
+        pts.clear();
+        let mut min_wy = f32::MAX;
+        for _ in 0..n {
+            let x = read_f32(raw, p);
+            let z = read_f32(raw, p + 4);
+            p += 8;
+            let wy = hfn(x, z);
+            if wy < min_wy {
+                min_wy = wy;
+            }
+            pts.push((x, z));
+        }
+        if pts.len() >= 3 {
+            let col = if kind == 1 { [0.07, 0.34, 0.50] } else { [0.055, 0.20, 0.30] };
+            m.add_flat_poly(&pts, min_wy + 0.05, col, -1.0);
+        }
+    }
+
+    // 6. Organic Branching Trees + solid Circle trunk colliders
+    for _ in 0..tree_count {
+        if p + 16 > raw.len() {
+            break;
+        }
+        let tx = read_f32(raw, p);
+        let tz = read_f32(raw, p + 4);
+        let sc = read_f32(raw, p + 8);
+        let seed = read_u32(raw, p + 12);
+        p += 16;
+        add_lean_organic_tree(&mut m, tx, hfn(tx, tz), tz, sc, seed);
+        colliders.circles.push(Circle { cx: tx, cz: tz, r: (0.42 * sc).clamp(0.32, 0.72) });
+    }
+
+    // 7. Sidewalk Streetlamps
+    for _ in 0..lamp_count {
+        if p + 12 > raw.len() {
+            break;
+        }
+        let lx = read_f32(raw, p);
+        let lz = read_f32(raw, p + 4);
+        let yaw = read_f32(raw, p + 8);
+        p += 12;
+        add_streetlamp(&mut m, lx, hfn(lx, lz) + 0.16, lz, yaw);
+        colliders.circles.push(Circle { cx: lx, cz: lz, r: 0.24 });
+    }
+
+    // 8. Indian Concrete Electric Utility Poles
+    for _ in 0..pole_count {
+        if p + 12 > raw.len() {
+            break;
+        }
+        let px = read_f32(raw, p);
+        let pz = read_f32(raw, p + 4);
+        let yaw = read_f32(raw, p + 8);
+        p += 12;
+        add_utility_pole(&mut m, px, hfn(px, pz) + 0.10, pz, yaw);
+        colliders.circles.push(Circle { cx: px, cz: pz, r: 0.22 });
+    }
+
+    // 9. Real Overture Infrastructure (Power Towers, Water Towers, Dimna Dam)
+    for _ in 0..infra_count {
+        if p + 20 > raw.len() {
+            break;
+        }
+        let kind = raw[p];
+        let x = read_f32(raw, p + 4);
+        let z = read_f32(raw, p + 8);
+        let yaw = read_f32(raw, p + 12);
+        let sc = read_f32(raw, p + 16);
+        p += 20;
+        add_infra_prop(&mut m, &mut colliders, kind, x, hfn(x, z), z, yaw, sc);
+    }
+
+    Ok(FocusScene {
+        mesh: m,
+        colliders,
+        traffic_paths,
+        bridge_decks,
+    })
 }
